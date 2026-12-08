@@ -1,5 +1,7 @@
 #[macro_use]
 mod macros;
+#[cfg(test)]
+mod tests;
 
 use rpc_genie::SendSingleRequest as _;
 
