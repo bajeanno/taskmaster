@@ -38,6 +38,11 @@ pub enum Status {
         error_kind: String,
         cmd: String,
     },
+    ImpossibleToStartProcess {
+        error: String,
+        error_kind: String,
+        cmd: String,
+    },
     #[serde(
         serialize_with = "serialize_exit_status",
         deserialize_with = "deserialize_exit_status"
@@ -62,6 +67,9 @@ impl Display for Status {
             Status::Running => write!(f, "Running"),
             Status::FailedToStartProcess { error, .. } => {
                 write!(f, "Failed to start process with error: {}", error)
+            }
+            Status::ImpossibleToStartProcess { error, .. } => {
+                write!(f, "Cannot start process (not retrying): {}", error)
             }
             Status::ErrorDuringStartup(exit_status) => {
                 write!(f, "Exited during startup with exit code {}", exit_status)
