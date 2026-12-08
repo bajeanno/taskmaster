@@ -3,3 +3,5 @@
 server_output
 taskmaster.yaml
 taskmaster/target/tests
+Subject.md
+AGENTS.md
