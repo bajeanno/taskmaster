@@ -12,6 +12,7 @@ impl Routine {
         &mut self,
         reload_command: ReloadType,
     ) -> Result<(), ServerCommandError> {
+        logging::info!("Reloading configuration");
         match self.config_state.load_config(reload_command)? {
             Active {
                 config: new_config,
@@ -39,10 +40,16 @@ impl Routine {
             ConfigState::LoadError {
                 error,
                 config_file_path,
-            } => Err(ServerCommandError::FailedToLoadNewConfig {
-                source: error,
-                config_file_path,
-            }),
+            } => {
+                logging::warning!(
+                    "Failed to load new configuration from {config_file_path},\
+                    keeping the current configuration running: {error}"
+                );
+                Err(ServerCommandError::FailedToLoadNewConfig {
+                    source: error,
+                    config_file_path,
+                })
+            }
 
             ConfigState::Uninitialized => {
                 unreachable!("ConfigState::from_config_file cannot return Uninitialized")

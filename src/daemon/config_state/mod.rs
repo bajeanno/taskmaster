@@ -1,3 +1,4 @@
+use logging::info;
 use ron::ser::PrettyConfig;
 
 use crate::daemon::config::ParseError;
@@ -167,21 +168,33 @@ impl ConfigState {
 
     fn get_file_path_to_use(&self, reload_command: ReloadType) -> Result<String, InitFileError> {
         Ok(match reload_command {
-            ReloadType::UseDefault => InitFile::fetch()?.default_config_file_path,
-            ReloadType::UseCurrent => match self {
-                Active {
-                    config_file_path, ..
-                } => config_file_path.clone(),
-                ConfigState::Uninitialized => InitFile::fetch()?.default_config_file_path,
-                ConfigState::LoadError {
-                    config_file_path, ..
-                } => config_file_path.clone(),
-            },
+            ReloadType::UseDefault => {
+                let path = InitFile::fetch()?.default_config_file_path;
+                info!("Loading the default config file at {path}");
+                path
+            }
+            ReloadType::UseCurrent => {
+                let path = match self {
+                    Active {
+                        config_file_path, ..
+                    } => config_file_path.clone(),
+                    ConfigState::Uninitialized => InitFile::fetch()?.default_config_file_path,
+                    ConfigState::LoadError {
+                        config_file_path, ..
+                    } => config_file_path.clone(),
+                };
+                info!("Loading current config file at {path}");
+                path
+            }
             ReloadType::NewDefault(path) => {
+                info!("Changing default config file path to {path}");
                 InitFile::from(path.clone()).flush()?;
                 path
             }
-            ReloadType::TempConfig(path) => path,
+            ReloadType::TempConfig(path) => {
+                info!("Loading temporary configuration at {path}");
+                path
+            }
         })
     }
 

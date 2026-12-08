@@ -1,5 +1,6 @@
 use std::{collections::HashMap, sync::Arc};
 
+use logging::info;
 use tokio::sync::{Mutex, mpsc::UnboundedSender};
 
 use super::{ServerCommandError, status::TasksManagerStatus};
@@ -141,6 +142,7 @@ impl ProcessRegistry {
         let procs_delta = current_num_procs as isize - new_num_procs as isize;
 
         if procs_delta > 0 {
+            info!("stopping {} processes for task {}", -procs_delta, new_task_config.name());
             // new_num_procs cannot be 0 as it's checked in the parsing
             let mut processes_hashmap = self.0.lock().await;
             let process_vec = processes_hashmap.get_mut(task_name).unwrap();
@@ -156,6 +158,7 @@ impl ProcessRegistry {
                 process.auto_start_on_reload(status_sender, log_sender);
             }
         } else if procs_delta < 0 {
+            info!("starting {} new processes for task {}", -procs_delta, new_task_config.name());
             let mut lock = self.0.lock().await;
             let Some(process_vec) = lock.get_mut(task_name) else {
                 panic!("task is uninitialized");

@@ -88,6 +88,15 @@ impl Routine {
         } = &self.config_state
         {
             self.start_tasks(&Arc::clone(config).tasks).await;
+        } else if let ConfigState::LoadError {
+            error,
+            config_file_path,
+        } = &self.config_state
+        {
+            logging::warning!(
+                "Failed to load the configuration file at {config_file_path},\
+                no task will be started until a successful reload: {error}"
+            );
         }
 
         let logs_handle = tokio::spawn(Self::listen_for_logs(log_receiver, self.clients.clone()));
