@@ -10,6 +10,7 @@ use crate::{
 };
 
 #[derive(Debug, thiserror::Error)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum Error {
     #[error("Error parsing command")]
     Parsing(#[from] ParseError),
@@ -20,6 +21,7 @@ pub enum Error {
 }
 
 #[derive(Debug, thiserror::Error)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum ParseError {
     #[error("Command can not be empty")]
     EmptyCommand,
@@ -36,6 +38,7 @@ pub enum ParseError {
     MissingArgument(Option<&'static str>),
 }
 
+#[cfg_attr(test, derive(Eq, PartialEq, Debug))]
 pub enum ShellAction {
     Break,
     Continue,
