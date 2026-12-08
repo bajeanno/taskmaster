@@ -56,20 +56,18 @@ pub async fn run(
 }
 
 async fn check_current_config_state(client: &ClientHandle) -> Result<(), crate::Error> {
-    let Err(err) = client
+    let status_result = client
         .status()
         .call()
         .await
-        .map_err(crate::Error::CheckingCurrentConfigState)?
-    else {
-        return Ok(());
-    };
+        .map_err(crate::Error::CheckingCurrentConfigState)?;
 
-    match err {
-        ServerCommandError::InvalidConfig(ref _error_parsing_config_file) => {
-            logging::log(&err, LogLevel::Warning);
+    match status_result {
+        Ok(_) => {}
+        Err(ref err @ ServerCommandError::InvalidConfig(ref _error_parsing_config_file)) => {
+            logging::log(err, LogLevel::Warning);
         }
-        _ => {
+        Err(err) => {
             logging::log_with_msg(
                 "Unrecognized error when checking if current daemon config is valid",
                 &err,
