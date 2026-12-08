@@ -1,7 +1,10 @@
 mod reload;
 
 use super::{Client, Routine, ServerCommandError, TaskManagerCommand};
-use crate::daemon::{config::TaskConfig, config_state::ConfigState::Active};
+use crate::daemon::{
+    config::TaskConfig,
+    config_state::ConfigState::{self, Active},
+};
 use std::sync::Arc;
 
 pub enum ShouldStopEventLoop {
@@ -16,6 +19,8 @@ impl Routine {
     ) -> Result<ShouldStopEventLoop, ServerCommandError> {
         match command {
             TaskManagerCommand::ListProcesses(list_sender) => {
+                self.check_if_current_config_file_is_valid()?;
+
                 list_sender
                     .send(self.processes.list_processes().await)
                     .expect("Receiver should never be dropped");
@@ -26,33 +31,47 @@ impl Routine {
             }
 
             TaskManagerCommand::Starttask { task_name } => {
-                self.handle_start_task_command(task_name).await?
+                self.check_if_current_config_file_is_valid()?;
+
+                self.handle_start_task_command(task_name).await?;
             }
 
             TaskManagerCommand::Restarttask { task_name } => {
+                self.check_if_current_config_file_is_valid()?;
+
                 self.processes.stop_task(&task_name).await?;
-                self.handle_start_task_command(task_name).await?
+                self.handle_start_task_command(task_name).await?;
             }
 
             TaskManagerCommand::Stoptask { task_name } => {
-                self.processes.stop_task(task_name).await?
+                self.check_if_current_config_file_is_valid()?;
+
+                self.processes.stop_task(task_name).await?;
             }
 
             TaskManagerCommand::SubscribeTotaskEvents { task_name, client } => {
+                self.check_if_current_config_file_is_valid()?;
+
                 self.handle_subscribe_to_task_events(task_name, client)
-                    .await?
+                    .await?;
             }
 
             TaskManagerCommand::UnsubscribeTotaskEvents { task_name, client } => {
+                self.check_if_current_config_file_is_valid()?;
+
                 self.handle_unsubscribe_to_task_events(task_name, client)
-                    .await?
+                    .await?;
             }
 
             TaskManagerCommand::StopAllProcesses => {
-                self.processes.stop_and_join_all_processes().await
+                self.check_if_current_config_file_is_valid()?;
+
+                self.processes.stop_and_join_all_processes().await;
             }
 
             TaskManagerCommand::RestoreConfigFile => {
+                self.check_if_current_config_file_is_valid()?;
+
                 self.config_state.restore_config_file()?;
             }
 
@@ -62,6 +81,19 @@ impl Routine {
             }
         }
         Ok(ShouldStopEventLoop::False)
+    }
+
+    fn check_if_current_config_file_is_valid(&self) -> Result<(), ServerCommandError> {
+        match self.config_state {
+            ConfigState::LoadError(ref invalid_config) => {
+                Err(ServerCommandError::InvalidConfig(invalid_config.clone()))
+            }
+            Active { .. } => Ok(()),
+            ConfigState::Uninitialized => unreachable!(
+                "ConfigState should never be Uninitialized by the point the routine that listens \
+                 for events is started"
+            ),
+        }
     }
 
     async fn handle_start_task_command(
