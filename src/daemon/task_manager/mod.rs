@@ -11,7 +11,7 @@ mod tests;
 
 use crate::daemon::{
     config::ParseError,
-    config_state::{InitFileError, ReloadType, RestoreConfigFileError},
+    config_state::{ErrorParsingConfigFile, InitFileError, ReloadType, RestoreConfigFileError},
 };
 use routine::Client;
 use tokio::sync::oneshot;
@@ -36,6 +36,9 @@ pub enum ServerCommandError {
 
     #[error("Shutdown in progress")]
     ShutdownInProgress,
+
+    #[error("Current config file is invalid")]
+    InvalidConfig(#[from] ErrorParsingConfigFile),
 }
 
 // TODO remove allow dead code

@@ -1,6 +1,6 @@
 use serializable_error::SerializableError;
 
-#[derive(thiserror::Error, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(thiserror::Error, Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum ParseError {
     #[error("Error opening taskmaster config file: {file}")]
@@ -19,7 +19,7 @@ pub enum ParseError {
     CreatingDefaultConfigFileError(#[from] CreatingDefaultConfigFileError),
 }
 
-#[derive(thiserror::Error, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(thiserror::Error, Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum CreatingDefaultConfigFileError {
     #[error("Failed to create file: {file}")]
