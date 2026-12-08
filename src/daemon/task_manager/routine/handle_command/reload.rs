@@ -3,8 +3,10 @@ use std::sync::Arc;
 use super::{Routine, ServerCommandError};
 use crate::daemon::{
     config::{Config, task::TaskConfigDiff},
-    config_state::ConfigState::{self, Active, LoadError, Uninitialized},
-    config_state::ReloadType,
+    config_state::{
+        ConfigState::{self, Active, LoadError, Uninitialized},
+        ErrorParsingConfigFile, ReloadType,
+    },
 };
 
 impl Routine {
@@ -28,19 +30,15 @@ impl Routine {
                         config: current_config,
                         config_file_path: _,
                     } => self.update_processes(&current_config, &new_config).await,
-                    Uninitialized
-                    | LoadError {
-                        error: _,
-                        config_file_path: _,
-                    } => self.start_tasks(&new_config.tasks).await,
+                    Uninitialized | LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
                 Ok(())
             }
 
-            ConfigState::LoadError {
+            ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
-            } => {
+            }) => {
                 logging::warning!(
                     "Failed to load new configuration from {config_file_path},\
                     keeping the current configuration running: {error}"
@@ -123,7 +121,7 @@ mod tests {
 
     use crate::daemon::{
         config::task::{AutoRestart, Command},
-        config_state::{ConfigState, DEFAULT_TASKS_FILE},
+        config_state::{ConfigState, DEFAULT_TASKS_FILE, ErrorParsingConfigFile},
         process_handler::{LogReceiver, Status, StatusReceiver},
         task_manager::{process_registry::ProcessRegistry, routine::Routine},
     };
@@ -178,10 +176,10 @@ mod tests {
                 config_file_path: _,
             } => config,
             ConfigState::Uninitialized => panic!("config should be active"),
-            ConfigState::LoadError {
+            ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
-            } => panic!("config from '{config_file_path}' should parse: {error}"),
+            }) => panic!("config from '{config_file_path}' should parse: {error}"),
         }
     }
 

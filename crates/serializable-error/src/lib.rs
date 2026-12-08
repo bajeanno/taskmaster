@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct SerializableError {
     error: String,
     source: Option<Box<Self>>,

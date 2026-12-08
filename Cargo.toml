@@ -37,12 +37,10 @@ tokio = { version = "1", features = ["full"] }
 thiserror.workspace = true
 serde = { workspace = true, features = ["derive", "rc"] }
 serde_yaml = "0.9.34"
-mockall = "0.13.1"
 derive-getters = "0.5.0"
 shell-words = "1.1.0"
 signal = "0.7.0"
 serde_with = "3.16.1"
-toml = "1.1.4"
 ron = "0.12.2"
 file-lock = { version = "0.1.0", path = "crates/file-lock" }
 

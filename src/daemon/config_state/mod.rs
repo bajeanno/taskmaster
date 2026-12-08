@@ -22,10 +22,16 @@ pub enum ConfigState {
     },
     #[default]
     Uninitialized,
-    LoadError {
-        error: ParseError,
-        config_file_path: String,
-    },
+    LoadError(ErrorParsingConfigFile),
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, thiserror::Error)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
+#[error("Error parsing config file")]
+pub struct ErrorParsingConfigFile {
+    #[source]
+    pub error: ParseError,
+    pub config_file_path: String,
 }
 
 // TODO remove allow dead code
@@ -39,6 +45,7 @@ pub enum ReloadType {
 }
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum RestoreConfigFileError {
     #[error("Cannot serialize active config")]
     Serialize {
@@ -119,6 +126,7 @@ impl From<String> for InitFile {
 }
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum InitFileError {
     #[error("Failed to parse taskmaster init file at {INIT_FILE}")]
     Parse {
@@ -159,10 +167,10 @@ impl ConfigState {
                 config: Arc::new(config),
                 config_file_path,
             }),
-            Err(err) => Ok(Self::LoadError {
+            Err(err) => Ok(Self::LoadError(ErrorParsingConfigFile {
                 error: err,
                 config_file_path,
-            }),
+            })),
         }
     }
 
@@ -179,9 +187,9 @@ impl ConfigState {
                         config_file_path, ..
                     } => config_file_path.clone(),
                     ConfigState::Uninitialized => InitFile::fetch()?.default_config_file_path,
-                    ConfigState::LoadError {
+                    ConfigState::LoadError(ErrorParsingConfigFile {
                         config_file_path, ..
-                    } => config_file_path.clone(),
+                    }) => config_file_path.clone(),
                 };
                 info!("Loading current config file at {path}");
                 path

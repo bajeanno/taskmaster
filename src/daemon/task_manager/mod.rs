@@ -11,12 +11,13 @@ mod tests;
 
 use crate::daemon::{
     config::ParseError,
-    config_state::{InitFileError, ReloadType, RestoreConfigFileError},
+    config_state::{ErrorParsingConfigFile, InitFileError, ReloadType, RestoreConfigFileError},
 };
 use routine::Client;
 use tokio::sync::oneshot;
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum ServerCommandError {
     #[error("Task not found in current config: {0}")]
     NoSuchtask(String),
@@ -35,6 +36,9 @@ pub enum ServerCommandError {
 
     #[error("Shutdown in progress")]
     ShutdownInProgress,
+
+    #[error("Current config file is invalid")]
+    InvalidConfig(#[from] ErrorParsingConfigFile),
 }
 
 // TODO remove allow dead code
