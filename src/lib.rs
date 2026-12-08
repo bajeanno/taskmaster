@@ -25,6 +25,8 @@ enum Error {
     // Client errors
     #[error("Failed to connect to taskmaster daemon")]
     ConnectingToDaemon(#[from] rpc::ConnectClientError),
+    #[error("Failed to check current configuration state")]
+    CheckingCurrentConfigState(#[source] rpc_genie::CallError),
     #[error("Failed to init cli editor")]
     InitCliEditor(#[source] ReadlineError),
     #[error("Failed to read line from cli")]
