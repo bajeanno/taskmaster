@@ -84,6 +84,23 @@ tasks:
 
 Unknown fields are rejected. Output files are opened while loading the configuration.
 
+## Stopping task behavior
+
+Each task's main process is started in its own process group. When you stop a
+task, Taskmaster sends the configured `stop-signal` to that process group and
+waits up to `stop-time` for the main process to exit. If it is still running
+when that grace period expires, Taskmaster sends `SIGKILL` to the process group
+and waits for the main process to exit.
+
+Taskmaster waits for the main process, not every process in the group. If the
+main process exits after the first signal, stopping is considered complete and
+Taskmaster does not send the escalated `SIGKILL`, even if other group members
+remain. Those members receive the initial signal, but may continue running if
+they ignore it. To ensure remaining group members receive `SIGKILL`, configure
+the main process to stay alive after the initial signal until `stop-time`
+expires (for example, by handling or ignoring that signal). Processes that
+leave the task's process group are not affected by its group signals.
+
 ## Commands
 
 These commands work in the interactive shell and as arguments to the executable:
@@ -102,7 +119,9 @@ These commands work in the interactive shell and as arguments to the executable:
 | `reload <path>`               | Load a YAML file for this reload only.                       |
 | `reload --new-default <path>` | Set the default path and load that YAML file.                |
 | `restore-config-file`         | Write the active configuration back to its source YAML file. |
-| `shutdown`                    | Stop all tasks and shut down the daemon.                  |
+| `shutdown`                    | Stop all tasks and shut down the daemon.                     |
+
+
 
 Examples:
 
