@@ -9,7 +9,12 @@ use crate::daemon::{
 };
 use libc::{signal::kill, unistd::umask};
 use signal::Signal;
-use std::{io::ErrorKind, panic, process::Stdio, sync::Arc};
+use std::{
+    io::ErrorKind::{self, NotFound},
+    panic,
+    process::Stdio,
+    sync::Arc,
+};
 use tokio::{
     io::{AsyncBufRead, AsyncBufReadExt, Error},
     process::{Child, Command},
@@ -98,10 +103,17 @@ impl Routine {
                     .send_new_status_to_task_manager(Status::Starting);
                 self.handle_running_child(child).await
             }
-            Err(err) => Status::FailedToStartProcess {
-                error: err.to_string(),
-                error_kind: err.kind().to_string(),
-                cmd: self.config.cmd.to_string(),
+            Err(err) => match err.kind() {
+                NotFound => Status::ImpossibleToStartProcess {
+                    error: err.to_string(),
+                    error_kind: err.kind().to_string(),
+                    cmd: self.config.cmd.to_string(),
+                },
+                _ => Status::FailedToStartProcess {
+                    error: err.to_string(),
+                    error_kind: err.kind().to_string(),
+                    cmd: self.config.cmd.to_string(),
+                },
             },
         }
     }
@@ -194,37 +206,39 @@ impl Routine {
     }
 
     /// Condition for restart:
-    /// - The task failed to start (i.e. it crashed before `config.start_time` seconds
-    ///   elapsed):
-    ///   - We already attempted to start the task `config.start_retries` times (note that the
-    ///     attempted start count is reset whenever the task starts successfully):
-    ///     returns false (we don't want to retry)
-    ///   - otherwise return true (we want to retry)
+    /// - The task could not be spawned:
+    ///   - `ImpossibleToStartProcess` (e.g. executable not found): return false,
+    ///     retrying can never succeed
+    ///   - `WouldBlock` (e.g. process table full): retry indefinitely with a
+    ///     short wait between attempts, it is transient and may resolve on its own
+    ///   - any other spawn failure (`FailedToStartProcess`): same budget as a
+    ///     startup crash (see below)
+    /// - The task crashed before `config.start_time` seconds elapsed
+    ///   (`ErrorDuringStartup`), or could not be spawned (non-`WouldBlock`):
+    ///   retry until the initial attempt plus `config.start_retries` retries
+    ///   have all been used (the count resets whenever the task starts successfully)
     ///
-    /// - The task started properly:
+    /// - The task exited after a proper start:
     ///   - `config.auto_restart` is `false`: Return false (we don't want to restart)
     ///   - `config.auto_restart` is `unexpected` and the exit status is in `config.exit-codes`: Return false (we don't want to restart)
     ///   - otherwise return true (we want to restart)
     async fn should_try_restart(&mut self, status: &Status) -> ShouldRestart {
         match status {
-            Status::ErrorDuringStartup(_) => {
-                if self.start_attempts < *self.config.start_retries() {
-                    ShouldRestart::True
-                } else {
-                    ShouldRestart::False
-                }
-            }
             Status::FailedToStartProcess { error_kind, .. }
                 if *error_kind == ErrorKind::WouldBlock.to_string() =>
             {
                 ShouldRestart::WaitThenRestart
             }
 
-            Status::FailedToStartProcess { error_kind, .. }
-                if *error_kind == ErrorKind::NotFound.to_string() =>
-            {
-                ShouldRestart::False
+            Status::FailedToStartProcess { .. } | Status::ErrorDuringStartup(_) => {
+                if self.start_attempts <= *self.config.start_retries() {
+                    ShouldRestart::True
+                } else {
+                    ShouldRestart::False
+                }
             }
+
+            Status::ImpossibleToStartProcess { .. } => ShouldRestart::False,
 
             _ => {
                 self.start_attempts = 0;

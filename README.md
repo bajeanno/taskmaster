@@ -74,15 +74,17 @@ tasks:
 | `auto-start-on-reload` | `false`     | Start this task when configuration is reloaded.                                         |
 | `auto-restart`         | `false`     | Restart policy: `false`, `true` (always), or `unexpected` (only on an unexpected exit). |
 | `exit-codes`           | `[0]`       | Exit codes treated as expected.                                                         |
-| `start-retries`        | `0`         | Retries after an unexpected failure during startup.                                     |
+| `start-retries`        | `0`         | Retries after a process exits during `start-time` (startup phase), in addition to the initial attempt. Spawn failures are retried indefinitely with a short delay, except a missing executable, which stops immediately. |
 | `start-time`           | `0`         | Seconds allowed for a process to reach its started state.                               |
 | `stop-signal`          | `TERM`      | Signal sent before Taskmaster escalates to `SIGKILL`. The `SIG` prefix is optional.     |
 | `stop-time`            | `0`         | Seconds to wait after the stop signal before escalation.                                |
-| `stdout`, `stderr`     | `/dev/null` | Output destinations. An empty string disables the corresponding file output.            |
+| `stdout`, `stderr`     | discarded   | Output destinations. An empty string also discards the corresponding output.            |
 | `clear-env`            | `false`     | Clear inherited environment variables before applying `env`.                            |
 | `env`                  | `{}`        | Environment variables passed to the process.                                            |
 
 Unknown fields are rejected. Output files are opened while loading the configuration.
+
+Retry semantics: `start-retries` bounds processes that exited during `start-time` (one initial attempt plus `start-retries` retries) and spawn failures other than `WouldBlock`/`ENOENT`. A `WouldBlock` failure (`EAGAIN`, e.g. the process table being full) is transient, so it is retried indefinitely with a 500 ms delay between attempts. A missing executable (`ENOENT`) is reported as impossible to start and stops immediately.
 
 ## Stopping task behavior
 
