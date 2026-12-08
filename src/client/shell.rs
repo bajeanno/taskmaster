@@ -60,7 +60,7 @@ async fn check_current_config_state(client: &ClientHandle) -> Result<(), crate::
         .status()
         .call()
         .await
-        .map_err(crate::Error::CheckingCurrentConfigurationState)?
+        .map_err(crate::Error::CheckingCurrentConfigState)?
     else {
         return Ok(());
     };
