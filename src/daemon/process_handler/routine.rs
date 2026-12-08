@@ -208,7 +208,7 @@ impl Routine {
     async fn should_try_restart(&mut self, status: &Status) -> ShouldRestart {
         match status {
             Status::ErrorDuringStartup(_) => {
-                if self.start_attempts < *self.config.start_retries() {
+                if self.start_attempts <= *self.config.start_retries() {
                     ShouldRestart::True
                 } else {
                     ShouldRestart::False
