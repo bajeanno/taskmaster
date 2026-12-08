@@ -3,9 +3,11 @@ use crate::{
         CommandContext,
         handle_command::{self, ParseError, ShellAction, handle_command},
     },
-    rpc::ClientHandle,
+    daemon::ServerCommandError,
+    rpc::{ClientHandle, ServerStub as _},
 };
 use logging::LogLevel;
+use rpc_genie::SendSingleRequest as _;
 use rustyline::error::ReadlineError;
 
 pub async fn run(
@@ -13,6 +15,8 @@ pub async fn run(
     maybe_rl: Option<rustyline::DefaultEditor>,
 ) -> Result<(), crate::Error> {
     let mut rl = init_rustyline_editor(maybe_rl)?;
+
+    check_current_config_state(&client).await?;
 
     loop {
         let Some((rl_tmp, line)) = tokio::task::spawn_blocking(|| read_line(rl))
@@ -49,6 +53,32 @@ pub async fn run(
             Err(err @ handle_command::Error::Rpc(_)) => break Err(err.into()),
         }
     }
+}
+
+async fn check_current_config_state(client: &ClientHandle) -> Result<(), crate::Error> {
+    let Err(err) = client
+        .status()
+        .call()
+        .await
+        .map_err(crate::Error::CheckingCurrentConfigurationState)?
+    else {
+        return Ok(());
+    };
+
+    match err {
+        ServerCommandError::InvalidConfig(ref _error_parsing_config_file) => {
+            logging::log(&err, LogLevel::Warning);
+        }
+        _ => {
+            logging::log_with_msg(
+                "Unrecognized error when checking if current daemon config is valid",
+                &err,
+                LogLevel::Error,
+            );
+        }
+    }
+
+    Ok(())
 }
 
 fn init_rustyline_editor(
