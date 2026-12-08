@@ -168,7 +168,7 @@ async fn start_server(
 
     futures.push(FutureToJoin {
         future: Box::pin(async move {
-            server_handle.stop();
+            server_handle.stop().await;
         }),
         name: "server handle",
     });

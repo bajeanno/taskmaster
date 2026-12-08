@@ -17,6 +17,7 @@ use routine::Client;
 use tokio::sync::oneshot;
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum ServerCommandError {
     #[error("Task not found in current config: {0}")]
     NoSuchtask(String),

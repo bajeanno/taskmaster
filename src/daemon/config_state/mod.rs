@@ -38,6 +38,7 @@ pub enum ReloadType {
 }
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum RestoreConfigFileError {
     #[error("Cannot serialize active config")]
     Serialize {
@@ -118,6 +119,7 @@ impl From<String> for InitFile {
 }
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub enum InitFileError {
     #[error("Failed to parse taskmaster init file at {INIT_FILE}")]
     Parse {
