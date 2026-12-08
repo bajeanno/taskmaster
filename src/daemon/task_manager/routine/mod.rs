@@ -7,7 +7,7 @@ use super::{
 use crate::daemon::{
     CommandReceiver,
     config::TaskConfig,
-    config_state::ConfigState,
+    config_state::{ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
 use std::collections::HashMap;
@@ -88,10 +88,10 @@ impl Routine {
         } = &self.config_state
         {
             self.start_tasks(&Arc::clone(config).tasks).await;
-        } else if let ConfigState::LoadError {
+        } else if let ConfigState::LoadError(ErrorParsingConfigFile {
             error,
             config_file_path,
-        } = &self.config_state
+        }) = &self.config_state
         {
             logging::warning!(
                 "Failed to load the configuration file at {config_file_path},\
