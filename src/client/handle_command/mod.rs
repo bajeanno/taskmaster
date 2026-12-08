@@ -6,7 +6,7 @@ use rpc_genie::SendSingleRequest as _;
 use crate::{
     client::CommandContext,
     daemon::{ReloadType, ServerCommandError},
-    rpc::ClientHandle,
+    rpc::ServerStub,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -45,7 +45,7 @@ pub enum ShellAction {
 }
 
 pub async fn handle_command(
-    client: &ClientHandle,
+    client: &impl ServerStub,
     mut args: impl Iterator<Item = String>,
     command_context: CommandContext,
 ) -> Result<ShellAction, Error> {
@@ -111,57 +111,53 @@ pub async fn handle_command(
     Ok(ShellAction::Continue)
 }
 
-async fn handle_status_command(client: &ClientHandle) -> Result<(), Error> {
-    let status = client.server_stub.status().call().await??;
+async fn handle_status_command(client: &impl ServerStub) -> Result<(), Error> {
+    let status = client.status().call().await??;
     println!("{status}");
     Ok(())
 }
 
 async fn handle_reload_command(
-    client: &ClientHandle,
+    client: &impl ServerStub,
     reload_type: ReloadType,
 ) -> Result<(), Error> {
-    client.server_stub.reload(reload_type).call().await??;
+    client.reload(reload_type).call().await??;
     println!("reload");
     Ok(())
 }
 
-async fn handle_start_command(client: &ClientHandle, task_name: String) -> Result<(), Error> {
-    client.server_stub.start(task_name.clone()).call().await??;
+async fn handle_start_command(client: &impl ServerStub, task_name: String) -> Result<(), Error> {
+    client.start(task_name.clone()).call().await??;
     println!("{task_name} started");
     Ok(())
 }
 
-async fn handle_restart_command(client: &ClientHandle, task_name: String) -> Result<(), Error> {
-    client
-        .server_stub
-        .restart(task_name.clone())
-        .call()
-        .await??;
+async fn handle_restart_command(client: &impl ServerStub, task_name: String) -> Result<(), Error> {
+    client.restart(task_name.clone()).call().await??;
     println!("{task_name} restarted");
     Ok(())
 }
 
-async fn handle_stop_command(client: &ClientHandle, task_name: String) -> Result<(), Error> {
-    client.server_stub.stop(task_name.clone()).call().await??;
+async fn handle_stop_command(client: &impl ServerStub, task_name: String) -> Result<(), Error> {
+    client.stop(task_name.clone()).call().await??;
     println!("{task_name} stopped");
     Ok(())
 }
 
-async fn handle_stop_all_command(client: &ClientHandle) -> Result<(), Error> {
-    client.server_stub.stop_all_processes().call().await??;
+async fn handle_stop_all_command(client: &impl ServerStub) -> Result<(), Error> {
+    client.stop_all_processes().call().await??;
     println!("stopped all tasks");
     Ok(())
 }
 
-async fn handle_restore_config_file_command(client: &ClientHandle) -> Result<(), Error> {
-    client.server_stub.restore_config_file().call().await??;
+async fn handle_restore_config_file_command(client: &impl ServerStub) -> Result<(), Error> {
+    client.restore_config_file().call().await??;
     println!("config file restored");
     Ok(())
 }
 
-async fn handle_shutdown_command(client: &ClientHandle) -> Result<(), Error> {
-    client.server_stub.shutdown().call().await??;
+async fn handle_shutdown_command(client: &impl ServerStub) -> Result<(), Error> {
+    client.shutdown().call().await??;
     println!("shutdown");
     Ok(())
 }
