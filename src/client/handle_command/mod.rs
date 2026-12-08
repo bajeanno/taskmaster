@@ -1,6 +1,8 @@
 #[macro_use]
 mod macros;
 
+use rpc_genie::SendSingleRequest as _;
+
 use crate::{
     client::CommandContext,
     daemon::{ReloadType, ServerCommandError},

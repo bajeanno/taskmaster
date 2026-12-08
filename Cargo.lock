@@ -819,6 +819,7 @@ version = "0.1.0"
 dependencies = [
  "futures",
  "rmp-serde",
+ "ron",
  "rpc-genie-macros",
  "serde",
  "thiserror",
