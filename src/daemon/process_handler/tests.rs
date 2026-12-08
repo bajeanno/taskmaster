@@ -438,8 +438,8 @@ async fn create_task_with_non_existing_command() {
     assert_eq!(nominative_status.process_id, process_id);
     assert_matches!(
         nominative_status.status,
-        Status::FailedToStartProcess { .. },
-        "expected Status::FailedToStartProcess, got {:?}",
+        Status::ImpossibleToStartProcess { .. },
+        "expected Status::ImpossibleToStartProcess, got {:?}",
         nominative_status.status
     );
 
@@ -486,8 +486,8 @@ async fn create_task_with_invalid_working_directory() {
     assert_eq!(nominative_status.process_id, process_id);
     assert_matches!(
         nominative_status.status,
-        Status::FailedToStartProcess { .. },
-        "expected Status::FailedToStartProcess, got {:?}",
+        Status::ImpossibleToStartProcess { .. },
+        "expected Status::ImpossibleToStartProcess, got {:?}",
         nominative_status.status
     );
 

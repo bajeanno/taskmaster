@@ -65,6 +65,7 @@ impl StatusList {
         let mut starting_count = 0;
         let mut running_count = 0;
         let mut failed_to_start_count = 0;
+        let mut impossible_to_start_count = 0;
         let mut startup_error_count = 0;
         let mut exited_count = 0;
         let mut not_restarting_count = 0;
@@ -75,20 +76,26 @@ impl StatusList {
             Status::Starting => starting_count += 1,
             Status::Running => running_count += 1,
             Status::FailedToStartProcess { .. } => failed_to_start_count += 1,
+            Status::ImpossibleToStartProcess { .. } => impossible_to_start_count += 1,
             Status::ErrorDuringStartup(_) => startup_error_count += 1,
             Status::Exited(_) => exited_count += 1,
             Status::NotRestarting { instance_id: _ } => not_restarting_count += 1,
         });
 
         let mut statuses = String::new();
-        statuses = append_status(statuses, "NotRunning", not_running_count);
-        statuses = append_status(statuses, "RoutineStarting", routine_starting_count);
+        statuses = append_status(statuses, "Not running", not_running_count);
+        statuses = append_status(statuses, "Routine starting", routine_starting_count);
         statuses = append_status(statuses, "Starting", starting_count);
         statuses = append_status(statuses, "Running", running_count);
-        statuses = append_status(statuses, "FailedToStartProcess", failed_to_start_count);
-        statuses = append_status(statuses, "StartupError", startup_error_count);
+        statuses = append_status(statuses, "Failed to start process", failed_to_start_count);
+        statuses = append_status(
+            statuses,
+            "Impossible to start process",
+            impossible_to_start_count,
+        );
+        statuses = append_status(statuses, "Startup error", startup_error_count);
         statuses = append_status(statuses, "Exited", exited_count);
-        statuses = append_status(statuses, "NotRestarting", not_restarting_count);
+        statuses = append_status(statuses, "Not restarting", not_restarting_count);
         statuses
     }
 }
@@ -167,7 +174,7 @@ mod tests {
             task_name: "nginx".to_string(),
             command: "/bin/nginx".to_string(),
         };
-        assert_eq!(list.to_string(), "NotRunning -> 4".to_string())
+        assert_eq!(list.to_string(), "Not running -> 4".to_string())
     }
 
     #[test]
@@ -242,7 +249,7 @@ mod tests {
         assert_eq!(
             process_list.to_string(),
             "nginx (/usr/bin/nginx [\"-conf\", \"/etc/nginx.conf\"]):\n\t\
-                RoutineStarting -> 1, Starting -> 2, Running -> 1\n\
+                Routine starting -> 1, Starting -> 2, Running -> 1\n\
             \n\
             postgres (/usr/bin/postgres):\n\t\
                 Starting -> 1, Running -> 3"
