@@ -70,8 +70,8 @@ tasks:
 | `umask`                | `0o022`     | File creation mask; provide an explicit octal value such as `"0o027"`.                  |
 | `num-procs`            | `1`         | Number of processes to maintain; must be greater than zero.                             |
 | `working-dir`          | `/`         | Working directory for spawned processes.                                                |
-| `auto-start`           | `false`     | Start this task when the daemon starts.                                              |
-| `auto-start-on-reload` | `false`     | Start this task when configuration is reloaded.                                      |
+| `auto-start`           | `false`     | Start this task when the daemon starts.                                                 |
+| `auto-start-on-reload` | `false`     | Start this task when configuration is reloaded.                                         |
 | `auto-restart`         | `false`     | Restart policy: `false`, `true` (always), or `unexpected` (only on an unexpected exit). |
 | `exit-codes`           | `[0]`       | Exit codes treated as expected.                                                         |
 | `start-retries`        | `0`         | Retries after an unexpected failure during startup.                                     |
@@ -120,8 +120,6 @@ These commands work in the interactive shell and as arguments to the executable:
 | `reload --new-default <path>` | Set the default path and load that YAML file.                |
 | `restore-config-file`         | Write the active configuration back to its source YAML file. |
 | `shutdown`                    | Stop all tasks and shut down the daemon.                     |
-
-
 
 Examples:
 
