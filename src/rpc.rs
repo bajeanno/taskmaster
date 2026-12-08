@@ -8,17 +8,17 @@ const MAX_FRAME_SIZE: usize = 1024 * 1024;
 pub const RPC_UNIX_SOCKET_PATH: &str = "/var/run/taskmaster.d/taskmaster.sock";
 
 pub type ClientHandle = service::ClientHandle<UnixStream>;
+pub use rpc_genie::client::Error as ConnectClientError;
 pub use service::ServerStub;
 #[allow(unused)]
-pub type ServerStubMock = service::ServerStubMock;
-pub type ConnectClientError = rpc_genie::client::Error;
+pub use service::ServerStubMock;
 
 pub type ServerHandle = service::ServerHandle<UnixListener>;
+pub use rpc_genie::server::Error as StartServerError;
 #[allow(unused)]
 pub use service::ClientStub;
 #[allow(unused)]
-pub type ClientStubMock = service::ClientStubMock;
-pub type StartServerError = rpc_genie::server::Error;
+pub use service::ClientStubMock;
 
 pub async fn connect_client() -> Result<ClientHandle, ConnectClientError> {
     rpc_genie::unix_socket::connect_client(
