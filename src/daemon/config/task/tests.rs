@@ -101,7 +101,7 @@ impl TestTaskBuilder {
 fn assert_config_parses_to(yaml_content: &str, expected_task: TaskConfig) {
     let mut tasks = HashMap::new();
     tasks.insert(expected_task.name.clone(), Arc::new(expected_task));
-    let expected_config = Config { tasks: tasks };
+    let expected_config = Config { tasks };
 
     let config_reader = Cursor::new(yaml_content);
     let parsed_config = Config::from_reader(config_reader);
@@ -369,7 +369,7 @@ fn parsing_with_stdout() {
     let stdout = base.join("stdout.log");
     builder.stdout = Arc::new(
         OutputFile::new_stdout(stdout.as_str())
-            .expect(format!("Failed to open stderr file ({stdout})").as_str()),
+            .unwrap_or_else(|_| panic!("Failed to open stdout file ({stdout})")),
     );
     let task = builder.build().expect("Failed to build task");
     let yaml_content = yaml_with_fields(
@@ -390,7 +390,7 @@ fn parsing_with_stderr() {
     let stderr = base.join("stderr.log");
     builder.stderr = Arc::new(
         OutputFile::new_stderr(stderr.as_str())
-            .expect(format!("Failed to open stderr file ({stderr})").as_str()),
+            .unwrap_or_else(|_| panic!("Failed to open stderr file ({stderr})")),
     );
     let task = builder.build().expect("Failed to build task");
     let yaml_content = yaml_with_fields(

@@ -131,7 +131,7 @@ mod test {
             _ = test_loop() => {
             },
             _ = sleep(Duration::from_secs(1)) => {
-                assert!(false);
+                panic!("timed out waiting for signal");
             },
         }
     }
