@@ -236,9 +236,9 @@ mod tests {
         let config =
             crate::daemon::config::Config::from_reader(std::io::Cursor::new(content)).unwrap();
         let mut process_list = TasksManagerStatus::new();
-        process_list.push(&config.tasks.get("nginx").unwrap(), list);
-        process_list.push(&config.tasks.get("postgres").unwrap(), list2);
-        println!("{}", process_list.to_string());
+        process_list.push(config.tasks.get("nginx").unwrap(), list);
+        process_list.push(config.tasks.get("postgres").unwrap(), list2);
+        println!("{process_list}");
         assert_eq!(
             process_list.to_string(),
             "nginx (/usr/bin/nginx [\"-conf\", \"/etc/nginx.conf\"]):\n\t\

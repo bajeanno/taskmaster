@@ -156,7 +156,7 @@ mod tests {
         let name = "task".to_string();
         tasks.insert(name.clone(), Arc::new(TaskConfig::template()));
 
-        let original_config = Config { tasks: tasks };
+        let original_config = Config { tasks };
 
         // Test From<Config> for TmpConfig
         let tmp_config = TmpConfig::from(original_config);

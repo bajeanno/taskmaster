@@ -47,19 +47,16 @@ async fn check_status_exited(
 }
 
 async fn check_realtime_output(mut log_receiver: mpsc::UnboundedReceiver<Log>) {
-    loop {
-        match log_receiver.recv().await {
-            Some(log) => match log.log_type {
-                LogType::Stdout => {
-                    assert_eq!(log.message, "taskmaster_test_task-0: Hello taskmaster!\n");
-                    assert_eq!(log.process_id.to_string(), "taskmaster_test_task-0");
-                }
-                LogType::Stderr => {
-                    assert_eq!(log.message, "");
-                    assert_eq!(log.process_id.to_string(), "taskmaster_test_task-0");
-                }
-            },
-            None => break,
+    while let Some(log) = log_receiver.recv().await {
+        match log.log_type {
+            LogType::Stdout => {
+                assert_eq!(log.message, "taskmaster_test_task-0: Hello taskmaster!\n");
+                assert_eq!(log.process_id.to_string(), "taskmaster_test_task-0");
+            }
+            LogType::Stderr => {
+                assert_eq!(log.message, "");
+                assert_eq!(log.process_id.to_string(), "taskmaster_test_task-0");
+            }
         }
     }
 }
