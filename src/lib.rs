@@ -17,6 +17,7 @@ pub use crate::start_mode::StartMode;
 enum Error {
     #[error("Failed to parse args")]
     FailedToParseArgs(#[from] start_mode::Error),
+    #[cfg(not(debug_assertions))]
     #[error("Taskmaster daemon needs to be started as root (uid 0)")]
     NotRoot,
     #[error("Taskmaster failed to set up system group")]
@@ -86,6 +87,7 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
             return Daemonized::OutsideDaemon(Ok(()));
         }
 
+        #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
         try_daemonized_outside!(check_root());
         let taskmaster_gid = try_daemonized_outside!(get_taskmaster_group_id());
 
@@ -107,6 +109,7 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
     Daemonized::OutsideDaemon(client::run(maybe_rl, args))
 }
 
+#[cfg(not(debug_assertions))] // release profile only checks for root user
 fn check_root() -> Result<(), Error> {
     if unsafe { libc::unistd::getuid() } != 0 {
         Err(Error::NotRoot)?;
