@@ -82,11 +82,7 @@ impl Routine {
     }
 
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
-        if let ConfigState::Active {
-            config,
-            ..
-        } = &self.config_state
-        {
+        if let ConfigState::Active { config, .. } = &self.config_state {
             self.start_tasks(&Arc::clone(config).tasks).await;
         }
 
