@@ -1,7 +1,9 @@
 use tokio::sync::oneshot;
 
 use super::ServerCommandError;
-use crate::daemon::{CommandSender, ReloadType, TaskManagerCommand, TasksManagerStatus};
+use crate::daemon::{
+    CommandSender, ConfigFileLoadOutcome, ReloadType, TaskManagerCommand, TasksManagerStatus,
+};
 
 type Result<T, Err = ServerCommandError> = core::result::Result<T, Err>;
 
@@ -25,8 +27,15 @@ impl Handle {
             .map_err(|_| ServerCommandError::ShutdownInProgress)
     }
 
-    pub async fn reload(&self, reload_type: ReloadType) -> Result<()> {
-        self.send(TaskManagerCommand::Reload(reload_type)).await
+    pub async fn reload(&self, reload_type: ReloadType) -> Result<ConfigFileLoadOutcome> {
+        let (created_sender, created_receiver) = oneshot::channel();
+
+        self.send(TaskManagerCommand::Reload(reload_type, created_sender))
+            .await?;
+
+        created_receiver
+            .await
+            .map_err(|_| ServerCommandError::ShutdownInProgress)
     }
 
     pub async fn start(&self, task_name: String) -> Result<()> {

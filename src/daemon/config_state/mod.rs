@@ -1,6 +1,6 @@
 use ron::ser::PrettyConfig;
 
-use crate::daemon::config::ParseError;
+use crate::daemon::config::{ConfigFileLoadOutcome, ParseError};
 use crate::daemon::{config::Config, config_state::ConfigState::Active};
 use serializable_error::SerializableError;
 use std::fs::File;
@@ -18,6 +18,7 @@ pub enum ConfigState {
     Active {
         config: Arc<Config>,
         config_file_path: String,
+        config_file_load_outcome: ConfigFileLoadOutcome,
     },
     #[default]
     Uninitialized,
@@ -148,6 +149,7 @@ impl ConfigState {
         Self::Active {
             config: Arc::new(config),
             config_file_path: file_path,
+            config_file_load_outcome: ConfigFileLoadOutcome::Loaded,
         }
     }
 
@@ -161,10 +163,11 @@ impl ConfigState {
 
     pub fn load_config(&self, reload_command: ReloadType) -> Result<Self, InitFileError> {
         let config_file_path = self.get_file_path_to_use(reload_command)?;
-        match Config::parse(&config_file_path) {
-            Ok(config) => Ok(Self::Active {
+        match Config::from_file_path(&config_file_path) {
+            Ok((config, config_file_load_outcome)) => Ok(Self::Active {
                 config: Arc::new(config),
                 config_file_path,
+                config_file_load_outcome,
             }),
             Err(err) => Ok(Self::LoadError(ErrorParsingConfigFile {
                 error: err,
@@ -198,6 +201,7 @@ impl ConfigState {
             Active {
                 config,
                 config_file_path,
+                ..
             } => {
                 let file = OpenOptions::new()
                     .create(true)

@@ -12,6 +12,12 @@ use std::fs::File;
 use std::ops::Deref;
 use std::sync::Arc;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConfigFileLoadOutcome {
+    Loaded,
+    DefaultConfigCreated,
+}
+
 #[derive(Debug, Clone)]
 #[cfg_attr(test, derive(PartialEq))]
 pub struct Config {
@@ -89,10 +95,10 @@ impl Config {
         Ok(config)
     }
 
-    pub fn parse(file_name: &str) -> Result<Config, ParseError> {
-        let file = {
+    pub fn from_file_path(file_name: &str) -> Result<(Config, ConfigFileLoadOutcome), ParseError> {
+        let (file, outcome) = {
             match File::open(file_name) {
-                Ok(t) => Ok(t),
+                Ok(file) => Ok((file, ConfigFileLoadOutcome::Loaded)),
                 Err(_) => {
                     serde_yaml::to_writer(
                         File::create(file_name).map_err(|err| {
@@ -110,6 +116,7 @@ impl Config {
                         }
                     })?;
                     File::open(file_name)
+                        .map(|file| (file, ConfigFileLoadOutcome::DefaultConfigCreated))
                 }
             }
         }
@@ -118,10 +125,12 @@ impl Config {
             io_error: SerializableError::new(err),
         })?;
 
-        Self::from_reader(file).map_err(|err| ParseError::InvalidConfig {
-            file: file_name.to_string(),
-            serde_yaml_error: SerializableError::new(err),
-        })
+        Self::from_reader(file)
+            .map(|config| (config, outcome))
+            .map_err(|err| ParseError::InvalidConfig {
+                file: file_name.to_string(),
+                serde_yaml_error: SerializableError::new(err),
+            })
     }
 }
 

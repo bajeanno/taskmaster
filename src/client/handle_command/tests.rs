@@ -3,7 +3,7 @@ use crate::{
         CommandContext,
         handle_command::{Error, ParseError, ShellAction},
     },
-    daemon::{ReloadType, TasksManagerStatus},
+    daemon::{ConfigFileLoadOutcome, ReloadType, TasksManagerStatus},
     rpc::ServerStubMock,
 };
 
@@ -61,7 +61,7 @@ async fn reload_default() {
         expectation_setter
             .reload(ReloadType::UseDefault)
             .call()
-            .returns(Ok(()));
+            .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
 
     let res = handle_command(
@@ -89,7 +89,7 @@ async fn reload_current() {
         expectation_setter
             .reload(ReloadType::UseCurrent)
             .call()
-            .returns(Ok(()));
+            .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
 
     let res = handle_command(
@@ -119,7 +119,7 @@ async fn reload_new_default() {
         expectation_setter
             .reload(ReloadType::NewDefault(new_default_path.to_owned()))
             .call()
-            .returns(Ok(()));
+            .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
 
     let res = handle_command(
@@ -159,7 +159,7 @@ async fn reload_with_tmp_config() {
         expectation_setter
             .reload(ReloadType::TempConfig(file_path.to_owned()))
             .call()
-            .returns(Ok(()));
+            .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
 
     let res = handle_command(

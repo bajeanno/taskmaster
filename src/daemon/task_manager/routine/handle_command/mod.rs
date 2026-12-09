@@ -26,8 +26,10 @@ impl Routine {
                     .expect("Receiver should never be dropped");
             }
 
-            TaskManagerCommand::Reload(reload_args) => {
-                self.reload_config(reload_args).await?;
+            TaskManagerCommand::Reload(reload_args, result_sender) => {
+                result_sender
+                    .send(self.reload_config(reload_args).await?)
+                    .expect("Receiver should never be dropped");
             }
 
             TaskManagerCommand::Starttask { task_name } => {
@@ -138,11 +140,7 @@ impl Routine {
     }
 
     fn get_task_config(&self, task_name: &str) -> Option<Arc<TaskConfig>> {
-        if let Active {
-            config,
-            config_file_path: _,
-        } = &self.config_state
-        {
+        if let Active { config, .. } = &self.config_state {
             config.tasks.get(task_name).map(Arc::clone)
         } else {
             None

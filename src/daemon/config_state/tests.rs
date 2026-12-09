@@ -1,6 +1,6 @@
 use serializable_error::SerializableError;
 
-use crate::daemon::TestDir;
+use crate::daemon::{ConfigFileLoadOutcome, TestDir};
 use std::error::Error;
 use std::sync::Arc;
 use std::{assert_matches, io};
@@ -14,10 +14,7 @@ const VALID_YAML: &str = r#"tasks:
 
 fn expect_active(state: &ConfigState) -> Arc<crate::daemon::config::Config> {
     match state {
-        ConfigState::Active {
-            config,
-            config_file_path: _,
-        } => Arc::clone(config),
+        ConfigState::Active { config, .. } => Arc::clone(config),
         _ => panic!("expected Active config state"),
     }
 }
@@ -49,13 +46,7 @@ fn test_from_content_activates_config() {
 fn test_take_returns_previous_state_and_resets_to_uninitialized() {
     let mut state = ConfigState::from_content(VALID_YAML.to_string(), "".to_string());
     let taken = state.take();
-    assert_matches!(
-        taken,
-        ConfigState::Active {
-            config: _,
-            config_file_path: _
-        }
-    );
+    assert_matches!(taken, ConfigState::Active { .. });
     assert_matches!(state, ConfigState::Uninitialized);
 }
 
@@ -68,6 +59,7 @@ fn test_take_preserves_underlying_config() {
         ConfigState::Active {
             config,
             config_file_path: _,
+            ..
         } => assert!(Arc::ptr_eq(&config, &original)),
         _ => panic!("expected Active"),
     }
@@ -110,9 +102,14 @@ fn test_load_config_temp_config_returns_active_with_file_path() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
+            assert_eq!(
+                config_file_load_outcome,
+                crate::daemon::config::ConfigFileLoadOutcome::Loaded
+            );
         }
         _ => panic!("expected Active config state"),
     }
@@ -130,9 +127,14 @@ fn test_load_config_use_current_reloads_current_file() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
+            assert_eq!(
+                config_file_load_outcome,
+                crate::daemon::config::ConfigFileLoadOutcome::Loaded
+            );
         }
         _ => panic!("expected Active config state"),
     }
@@ -149,9 +151,14 @@ fn test_load_config_missing_file_creates_template() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("template_task"));
             assert_eq!(config_file_path, missing_path);
+            assert_eq!(
+                config_file_load_outcome,
+                ConfigFileLoadOutcome::DefaultConfigCreated
+            );
         }
         _ => panic!("expected Active config state"),
     }

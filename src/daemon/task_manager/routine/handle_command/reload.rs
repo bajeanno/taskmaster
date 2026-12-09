@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use super::{Routine, ServerCommandError};
 use crate::daemon::{
+    ConfigFileLoadOutcome,
     config::{Config, task::TaskConfigDiff},
     config_state::{
         ConfigState::{self, Active, LoadError, Uninitialized},
@@ -13,25 +14,27 @@ impl Routine {
     pub async fn reload_config(
         &mut self,
         reload_command: ReloadType,
-    ) -> Result<(), ServerCommandError> {
+    ) -> Result<ConfigFileLoadOutcome, ServerCommandError> {
         match self.config_state.load_config(reload_command)? {
             Active {
                 config: new_config,
                 config_file_path: current_config_file,
+                config_file_load_outcome,
             } => {
                 let current_config_state = self.config_state.take();
                 self.config_state = Active {
                     config: Arc::clone(&new_config),
                     config_file_path: current_config_file,
+                    config_file_load_outcome,
                 };
                 match current_config_state {
                     Active {
                         config: current_config,
-                        config_file_path: _,
+                        ..
                     } => self.update_processes(&current_config, &new_config).await,
                     Uninitialized | LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
-                Ok(())
+                Ok(config_file_load_outcome)
             }
 
             ConfigState::LoadError(ErrorParsingConfigFile {
@@ -113,6 +116,7 @@ mod tests {
     use signal::Signal;
 
     use crate::daemon::{
+        ConfigFileLoadOutcome,
         config::task::{AutoRestart, Command},
         config_state::{ConfigState, DEFAULT_TASKS_FILE, ErrorParsingConfigFile},
         process_handler::{LogReceiver, Status, StatusReceiver},
@@ -167,6 +171,7 @@ mod tests {
             ConfigState::Active {
                 config,
                 config_file_path: _,
+                ..
             } => config,
             ConfigState::Uninitialized => panic!("config should be active"),
             ConfigState::LoadError(ErrorParsingConfigFile {
@@ -189,6 +194,7 @@ mod tests {
             config_state: ConfigState::Active {
                 config: Arc::clone(current_config),
                 config_file_path: DEFAULT_TASKS_FILE.to_string(),
+                config_file_load_outcome: ConfigFileLoadOutcome::Loaded,
             },
             clients: Arc::new(Mutex::new(HashMap::new())),
             command_receiver,

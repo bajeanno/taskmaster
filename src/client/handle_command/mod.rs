@@ -7,7 +7,7 @@ use rpc_genie::SendSingleRequest as _;
 
 use crate::{
     client::CommandContext,
-    daemon::{ReloadType, ServerCommandError},
+    daemon::{ConfigFileLoadOutcome, ReloadType, ServerCommandError},
     rpc::ServerStub,
 };
 
@@ -123,8 +123,12 @@ async fn handle_reload_command(
     client: &impl ServerStub,
     reload_type: ReloadType,
 ) -> Result<(), Error> {
-    client.reload(reload_type).call().await??;
-    println!("reload");
+    match client.reload(reload_type).call().await?? {
+        ConfigFileLoadOutcome::Loaded => println!("reload"),
+        ConfigFileLoadOutcome::DefaultConfigCreated => {
+            println!("reload: file was not found so a new one with a template config was created")
+        }
+    }
     Ok(())
 }
 
