@@ -1,6 +1,6 @@
 use serializable_error::SerializableError;
 
-use crate::daemon::TestDir;
+use crate::daemon::{ConfigFileLoadOutcome, TestDir};
 use std::error::Error;
 use std::sync::Arc;
 use std::{assert_matches, io};
@@ -110,9 +110,14 @@ fn test_load_config_temp_config_returns_active_with_file_path() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
+            assert_eq!(
+                config_file_load_outcome,
+                crate::daemon::config::ConfigFileLoadOutcome::Loaded
+            );
         }
         _ => panic!("expected Active config state"),
     }
@@ -130,9 +135,14 @@ fn test_load_config_use_current_reloads_current_file() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
+            assert_eq!(
+                config_file_load_outcome,
+                crate::daemon::config::ConfigFileLoadOutcome::Loaded
+            );
         }
         _ => panic!("expected Active config state"),
     }
@@ -149,9 +159,14 @@ fn test_load_config_missing_file_creates_template() {
         ConfigState::Active {
             config,
             config_file_path,
+            config_file_load_outcome,
         } => {
             assert!(config.tasks.contains_key("template_task"));
             assert_eq!(config_file_path, missing_path);
+            assert_eq!(
+                config_file_load_outcome,
+                ConfigFileLoadOutcome::DefaultConfigCreated
+            );
         }
         _ => panic!("expected Active config state"),
     }

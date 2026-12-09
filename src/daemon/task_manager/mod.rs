@@ -45,12 +45,27 @@ pub enum ServerCommandError {
 #[allow(dead_code)]
 pub enum TaskManagerCommand {
     ListProcesses(oneshot::Sender<TasksManagerStatus>),
-    Reload(ReloadType),
-    Starttask { task_name: String },
-    Restarttask { task_name: String },
-    Stoptask { task_name: String },
-    SubscribeTotaskEvents { task_name: String, client: Client },
-    UnsubscribeTotaskEvents { task_name: String, client: Client },
+    Reload(
+        ReloadType,
+        oneshot::Sender<crate::daemon::ConfigFileLoadOutcome>,
+    ),
+    Starttask {
+        task_name: String,
+    },
+    Restarttask {
+        task_name: String,
+    },
+    Stoptask {
+        task_name: String,
+    },
+    SubscribeTotaskEvents {
+        task_name: String,
+        client: Client,
+    },
+    UnsubscribeTotaskEvents {
+        task_name: String,
+        client: Client,
+    },
     StopAllProcesses,
     RestoreConfigFile,
     Shutdown,

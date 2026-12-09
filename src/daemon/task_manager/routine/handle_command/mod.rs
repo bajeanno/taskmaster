@@ -26,8 +26,10 @@ impl Routine {
                     .expect("Receiver should never be dropped");
             }
 
-            TaskManagerCommand::Reload(reload_args) => {
-                self.reload_config(reload_args).await?;
+            TaskManagerCommand::Reload(reload_args, result_sender) => {
+                result_sender
+                    .send(self.reload_config(reload_args).await?)
+                    .expect("Receiver should never be dropped");
             }
 
             TaskManagerCommand::Starttask { task_name } => {
