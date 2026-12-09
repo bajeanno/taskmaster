@@ -142,7 +142,7 @@ impl Routine {
     fn get_task_config(&self, task_name: &str) -> Option<Arc<TaskConfig>> {
         if let Active {
             config,
-            config_file_path: _,
+            ..
         } = &self.config_state
         {
             config.tasks.get(task_name).map(Arc::clone)

@@ -84,7 +84,7 @@ impl Routine {
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
         if let ConfigState::Active {
             config,
-            config_file_path: _,
+            ..
         } = &self.config_state
         {
             self.start_tasks(&Arc::clone(config).tasks).await;
@@ -168,6 +168,7 @@ mod tests {
             ConfigState::Active {
                 config,
                 config_file_path: _,
+                ..
             } => config.tasks.get(task_name).unwrap().clone(),
             _ => panic!("config should parse"),
         }

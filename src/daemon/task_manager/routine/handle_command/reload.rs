@@ -30,7 +30,7 @@ impl Routine {
                 match current_config_state {
                     Active {
                         config: current_config,
-                        config_file_path: _,
+                        ..
                     } => self.update_processes(&current_config, &new_config).await,
                     Uninitialized | LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
@@ -171,6 +171,7 @@ mod tests {
             ConfigState::Active {
                 config,
                 config_file_path: _,
+                ..
             } => config,
             ConfigState::Uninitialized => panic!("config should be active"),
             ConfigState::LoadError(ErrorParsingConfigFile {

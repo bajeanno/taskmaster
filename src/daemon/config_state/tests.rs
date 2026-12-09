@@ -14,10 +14,7 @@ const VALID_YAML: &str = r#"tasks:
 
 fn expect_active(state: &ConfigState) -> Arc<crate::daemon::config::Config> {
     match state {
-        ConfigState::Active {
-            config,
-            config_file_path: _,
-        } => Arc::clone(config),
+        ConfigState::Active { config, .. } => Arc::clone(config),
         _ => panic!("expected Active config state"),
     }
 }
@@ -49,13 +46,7 @@ fn test_from_content_activates_config() {
 fn test_take_returns_previous_state_and_resets_to_uninitialized() {
     let mut state = ConfigState::from_content(VALID_YAML.to_string(), "".to_string());
     let taken = state.take();
-    assert_matches!(
-        taken,
-        ConfigState::Active {
-            config: _,
-            config_file_path: _
-        }
-    );
+    assert_matches!(taken, ConfigState::Active { .. });
     assert_matches!(state, ConfigState::Uninitialized);
 }
 
@@ -68,6 +59,7 @@ fn test_take_preserves_underlying_config() {
         ConfigState::Active {
             config,
             config_file_path: _,
+            ..
         } => assert!(Arc::ptr_eq(&config, &original)),
         _ => panic!("expected Active"),
     }

@@ -201,6 +201,7 @@ impl ConfigState {
             Active {
                 config,
                 config_file_path,
+                ..
             } => {
                 let file = OpenOptions::new()
                     .create(true)
