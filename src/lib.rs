@@ -89,7 +89,16 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
 
         #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
         try_daemonized_outside!(check_root());
-        let taskmaster_gid = try_daemonized_outside!(get_taskmaster_group_id());
+
+        let taskmaster_gid = {
+            if cfg!(debug_assertions) {
+                GroupID {
+                    gid: unsafe { libc::unistd::getgid() },
+                }
+            } else {
+                try_daemonized_outside!(get_taskmaster_group_id())
+            }
+        };
 
         maybe_rl = Some(rl);
 

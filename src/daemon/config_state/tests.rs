@@ -56,10 +56,7 @@ fn test_take_preserves_underlying_config() {
     let original = expect_active(&state);
     let taken = state.take();
     match taken {
-        ConfigState::Active {
-            config,
-            ..
-        } => assert!(Arc::ptr_eq(&config, &original)),
+        ConfigState::Active { config, .. } => assert!(Arc::ptr_eq(&config, &original)),
         _ => panic!("expected Active"),
     }
 }

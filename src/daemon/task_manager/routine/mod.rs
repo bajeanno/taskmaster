@@ -161,10 +161,7 @@ mod tests {
 
     fn task_from_yaml(content: &str, task_name: &str) -> Arc<crate::daemon::config::TaskConfig> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
-            ConfigState::Active {
-                config,
-                ..
-            } => config.tasks.get(task_name).unwrap().clone(),
+            ConfigState::Active { config, .. } => config.tasks.get(task_name).unwrap().clone(),
             _ => panic!("config should parse"),
         }
     }
