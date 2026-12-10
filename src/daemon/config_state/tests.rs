@@ -58,7 +58,6 @@ fn test_take_preserves_underlying_config() {
     match taken {
         ConfigState::Active {
             config,
-            config_file_path: _,
             ..
         } => assert!(Arc::ptr_eq(&config, &original)),
         _ => panic!("expected Active"),

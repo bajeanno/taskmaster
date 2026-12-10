@@ -163,7 +163,6 @@ mod tests {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
             ConfigState::Active {
                 config,
-                config_file_path: _,
                 ..
             } => config.tasks.get(task_name).unwrap().clone(),
             _ => panic!("config should parse"),

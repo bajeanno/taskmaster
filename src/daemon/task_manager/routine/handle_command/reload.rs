@@ -170,7 +170,6 @@ mod tests {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
             ConfigState::Active {
                 config,
-                config_file_path: _,
                 ..
             } => config,
             ConfigState::Uninitialized => panic!("config should be active"),
