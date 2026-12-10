@@ -22,7 +22,7 @@ use daemonize::{
     Daemonized, DaemonizedOk, DefaultDaemonized, try_daemonized, try_daemonized_outside,
 };
 
-use libc::sys::types::Pid;
+use libc::{sys::types::Pid, unistd::umask};
 #[cfg(test)]
 use test_utils::TestDir;
 
@@ -34,10 +34,10 @@ use crate::daemon::{
 use crate::rpc::RPC_UNIX_SOCKET_PATH;
 use crate::{GroupID, StartMode};
 use config::TaskConfig;
-use std::fs::Permissions;
-use std::os::unix::fs::{PermissionsExt, chown};
+use std::os::unix::fs::chown;
 use std::{panic, pin::Pin, sync::Arc, time::Duration};
 use tokio::{
+    net::UnixListener,
     sync::{mpsc, oneshot},
     time::timeout,
 };
@@ -104,10 +104,19 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: GroupID) -> Resul
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
+    let listener = {
+        let original_mask = unsafe { umask(0o117) };
+        let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
+        unsafe { umask(original_mask) };
+
+        bind_result?
+    };
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid.gid)).map_err(Error::SocketChown)?;
+
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
 
-    futures = start_server(futures, Arc::clone(&tasks_manager), taskmaster_gid).await?;
+    futures = start_server(futures, listener, Arc::clone(&tasks_manager)).await?;
 
     let handle_signals_error_receiver =
         start_handle_signals_loop(&mut futures, tasks_manager).await;
@@ -160,18 +169,11 @@ async fn start_tasks_manager(
 
 async fn start_server(
     mut futures: Vec<FutureToJoin>,
+    listener: UnixListener,
     tasks_manager: Arc<task_manager::Handle>,
-    taskmaster_gid: GroupID,
 ) -> Result<Vec<FutureToJoin>, Error> {
-    let server_handle = match crate::rpc::start_server(tasks_manager).await {
-        Ok(server_handle) => {
-            chown(RPC_UNIX_SOCKET_PATH, None, taskmaster_gid.gid.into())
-                .map_err(Error::SocketChown)
-                .expect("Daemon requires to be root to chown the socket");
-            std::fs::set_permissions(RPC_UNIX_SOCKET_PATH, Permissions::from_mode(0o660))
-                .expect("Daemon should have requested permissions to chmod the socket file");
-            server_handle
-        }
+    let server_handle = match crate::rpc::start_server(listener, tasks_manager).await {
+        Ok(server_handle) => server_handle,
         Err(err) => {
             join_all(futures).await;
             return Err(err.into());

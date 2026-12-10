@@ -20,10 +20,12 @@ On each start, the daemon will check for/create a `taskmaster` group on the syst
 
 This and the pid file creates the need to be root to start the daemon. This also ensures only user that are part of the `taskmaster` group on your system can interact with taskmaster as we believe it can be a powerful piece of a system at some point.
 
-| Action            | Permission needed          |
-| ----------------- | -------------------------- |
-| start the daemon  | `root` or `sudo` (uid 0)   |
-| use the cli/shell | part of `taskmaster` group |
+The unix socket is created with mode `0o660` (read/write for the owner and the `taskmaster` group, no access for anyone else): the daemon sets a restrictive umask around the `bind()` call so the socket is born with those permissions, then chowns it to the `taskmaster` group.
+
+| Action            | Permission needed                             |
+| ----------------- | --------------------------------------------- |
+| start the daemon  | `root` or `sudo` (uid 0)                      |
+| use the cli/shell | `root`, `sudo`, or part of `taskmaster` group |
 
 ## Build and run
 

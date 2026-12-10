@@ -31,7 +31,7 @@ logging = { path = "crates/logging" }
 serializable-error = { path = "crates/serializable-error" }
 
 # External crates
-rpc-genie = "0.1"
+rpc-genie = "0.2"
 rustyline = "18"
 tokio = { version = "1", features = ["full"] }
 thiserror.workspace = true
