@@ -162,7 +162,7 @@ impl Routine {
         }
     }
 
-    async fn kill_subprocess(child: &mut Child, stop_signal: &Signal, stop_time: &u32) -> Status {
+    jasync fn kill_subprocess(child: &mut Child, stop_signal: &Signal, stop_time: &u32) -> Status {
         if let Some(pid) = child.id() {
             unsafe { kill(-(pid as i32), *stop_signal as i32) };
         }
