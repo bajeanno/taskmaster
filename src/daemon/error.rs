@@ -12,7 +12,7 @@ pub enum Error {
 
     #[error("Failed to bind unix socket for client-server communication")]
     SocketBind(#[source] std::io::Error),
-    
+
     #[error("Failed to daemonize process")]
     Fork(#[from] daemonize::ForkFailed),
 
