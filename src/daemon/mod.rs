@@ -5,6 +5,7 @@ pub use error::Error;
 mod config_state;
 pub use config_state::ReloadType;
 mod task_manager;
+use libc::sys::types::Gid;
 use logging::LogLevel;
 pub use task_manager::{Handle as TasksManagerHandle, ServerCommandError, TasksManagerStatus};
 
@@ -27,13 +28,13 @@ use libc::{sys::types::Pid, unistd::umask};
 #[cfg(test)]
 use test_utils::TestDir;
 
+use crate::StartMode;
 use crate::daemon::{
     config_state::ConfigState,
     signal_handling::SignalError,
     task_manager::{RoutineStoppedReceiver, TaskManagerCommand},
 };
 use crate::rpc::RPC_UNIX_SOCKET_PATH;
-use crate::{GroupID, StartMode};
 use config::TaskConfig;
 use std::os::unix::fs::chown;
 use std::{panic, pin::Pin, sync::Arc, time::Duration};
@@ -59,10 +60,7 @@ pub fn is_daemon_started() -> Result<bool, Error> {
 /// # Safety
 ///
 /// Only call when it is safe to call fork()
-pub unsafe fn run(
-    start_mode: StartMode,
-    taskmaster_gid: GroupID,
-) -> Daemonized<(), Error, Pid, Error> {
+pub unsafe fn run(start_mode: StartMode, taskmaster_gid: Gid) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
@@ -104,7 +102,7 @@ struct FutureToJoin {
     name: &'static str,
 }
 
-async fn run_daemon(config_state: ConfigState, taskmaster_gid: GroupID) -> Result<(), Error> {
+async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<(), Error> {
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
@@ -116,7 +114,7 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: GroupID) -> Resul
         bind_result?
     };
 
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid.gid)).map_err({
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err({
         if let Err(err) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
             logging::log_with_msg("Failed to remove socket file", &err, LogLevel::Warning);
         }

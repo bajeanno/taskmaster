@@ -7,6 +7,7 @@ use std::{process::ExitCode, thread::sleep, time::Duration};
 
 use daemonize::{Daemonized, DaemonizedOk, try_daemonized, try_daemonized_outside};
 use group::{Group, create_group};
+use libc::sys::types::Gid;
 use logging::LogLevel;
 use rustyline::error::ReadlineError;
 
@@ -92,9 +93,7 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
 
         let taskmaster_gid = {
             if cfg!(debug_assertions) {
-                GroupID {
-                    gid: unsafe { libc::unistd::getgid() },
-                }
+                unsafe { libc::unistd::getgid() }
             } else {
                 try_daemonized_outside!(get_taskmaster_group_id())
             }
@@ -126,17 +125,7 @@ fn check_root() -> Result<(), Error> {
     Ok(())
 }
 
-struct GroupID {
-    gid: u32,
-}
-
-impl From<GroupID> for Option<u32> {
-    fn from(value: GroupID) -> Self {
-        Some(value.gid)
-    }
-}
-
-fn get_taskmaster_group_id() -> Result<GroupID, Error> {
+fn get_taskmaster_group_id() -> Result<Gid, Error> {
     let group_name = "taskmaster";
     let gid = match Group::from_name(group_name)? {
         Some(group) => group.gid,
@@ -145,7 +134,7 @@ fn get_taskmaster_group_id() -> Result<GroupID, Error> {
     unsafe {
         libc::unistd::setgid(gid);
     }
-    Ok(GroupID { gid })
+    Ok(gid)
 }
 
 fn should_start_daemon(
