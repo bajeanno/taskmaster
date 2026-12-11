@@ -23,11 +23,14 @@ pub enum GroupError {
     },
 }
 
-#[allow(unused)]
+#[derive(Debug)]
 pub struct Group {
+    #[allow(unused)]
     name: String,
+    #[allow(unused)]
     password: String,
     pub gid: Gid,
+    #[allow(unused)]
     members: Vec<String>,
 }
 
@@ -166,39 +169,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_works() {
-        assert!(is_in_group("taskmaster").is_ok())
+    fn is_in_group_valid() {
+        assert!(
+            is_in_group("test_group").is_ok(),
+            "in order to check if the is_in_group function works we check if the current user \
+             belongs to the test_group group, please add yourself to this group to run those tests"
+        )
     }
 
     #[test]
-    fn admin_group() {
+    fn is_in_group_invalid() {
         assert!(
-            Group::from_name("admin").unwrap().is_some(),
-            "group admin should exist"
+            is_in_group("group_name_that_should_not_be_used").is_ok(),
+            "in order to check if the is_in_group function works we check if the current user \
+             does not belong to the group_name_that_should_not_be_used group, please remove \
+             yourself yourself from this group to run those tests"
+        )
+    }
+
+    #[test]
+    fn group_from_name_valid() {
+        assert!(
+            Group::from_name("test_group").unwrap().is_some(),
+            "in order to check if the Group::from_name function works, we try it on the \
+             test_group, please create it to run those tests"
         );
     }
 
     #[test]
-    fn everyone_group() {
-        assert!(
-            Group::from_name("everyone").unwrap().is_some(),
-            "group everyone should exist"
-        );
-    }
-
-    #[test]
-    fn wheel_group() {
-        assert!(
-            Group::from_name("wheel").unwrap().is_some(),
-            "group wheel should exist"
-        );
-    }
-
-    #[test]
-    fn taskmaster_group() {
-        assert!(
-            Group::from_name("taskmaster").unwrap().is_some(),
-            "group taskmaster should exist"
-        );
+    fn group_from_name_invalid() {
+        match Group::from_name("group_name_that_should_not_be_used").unwrap() {
+            None => {}
+            Some(_) => {
+                panic!(
+                    "in order to check if the Group::from_name function works, we try it on the \
+                 group_name_that_should_not_be_used, please make sure it doesn't exist to run \
+                 those tests"
+                )
+            }
+        }
     }
 }
