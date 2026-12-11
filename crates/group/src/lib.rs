@@ -5,7 +5,7 @@ use std::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum GroupError {
-    #[error("Failed to check if group `{group_name}` already exists:")]
+    #[error("Failed to check if group already exists:")]
     GroupCheck {
         #[source]
         error: std::io::Error,
