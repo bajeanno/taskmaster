@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "rpc-genie"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "futures",
  "rmp-serde",
