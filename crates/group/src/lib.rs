@@ -2,7 +2,6 @@ use libc::{sys::types::Gid, unistd::GroupRaw};
 use std::{
     ffi::{CStr, CString},
     io,
-    mem::size_of,
     process::Command,
     vec,
 };
@@ -63,25 +62,17 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
         .to_string();
 
     let mut members = Vec::new();
-    let mut offset = 0;
 
-    loop {
-        let member = unsafe {
-            std::ptr::read_unaligned(
-                (raw.gr_mem as *const u8)
-                    .add(offset)
-                    .cast::<*mut std::ffi::c_char>(),
-            )
-        };
-        if member.is_null() {
-            break;
-        }
+    let mut gr_mem_cursor = raw.gr_mem;
+    while let member = unsafe { std::ptr::read_unaligned(gr_mem_cursor) }
+        && !member.is_null()
+    {
         members.push(
             unsafe { CStr::from_ptr(member) }
                 .to_string_lossy()
                 .to_string(),
         );
-        offset += size_of::<*mut std::ffi::c_char>();
+        gr_mem_cursor = unsafe { gr_mem_cursor.add(1) };
     }
 
     Some(Group {
