@@ -5,6 +5,7 @@ pub use error::Error;
 mod config_state;
 pub use config_state::ReloadType;
 mod task_manager;
+use logging::LogLevel;
 pub use task_manager::{Handle as TasksManagerHandle, ServerCommandError, TasksManagerStatus};
 
 mod claim_pid;
@@ -58,7 +59,10 @@ pub fn is_daemon_started() -> Result<bool, Error> {
 /// # Safety
 ///
 /// Only call when it is safe to call fork()
-pub unsafe fn run(start_mode: StartMode, taskmaster_gid: GroupID) -> Daemonized<(), Error, Pid, Error> {
+pub unsafe fn run(
+    start_mode: StartMode,
+    taskmaster_gid: GroupID,
+) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
@@ -111,7 +115,13 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: GroupID) -> Resul
 
         bind_result?
     };
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid.gid)).map_err(Error::SocketChown)?;
+
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid.gid)).map_err({
+        if let Err(err) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
+            logging::log_with_msg("Failed to remove socket file", &err, LogLevel::Warning);
+        }
+        Error::SocketChown
+    })?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
