@@ -115,8 +115,8 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     };
 
     chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err(|err| {
-        if let Err(err) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
-            logging::log_with_msg("Failed to remove socket file", &err, LogLevel::Warning);
+        if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
+            logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
         }
         Error::SocketChown(err)
     })?;
