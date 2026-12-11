@@ -34,8 +34,12 @@ pub struct Group {
     members: Vec<String>,
 }
 
-// The caller must ensure `raw` points to a valid C `struct group`
-// and remains valid while this function copies its contents.
+/// Converts a raw group structure from the C library to a Rust Group struct.
+/// This function is unsafe because it dereferences raw pointers and assumes the input is valid.
+/// 
+/// # Safety
+/// The caller must ensure that `raw` points to a valid C `struct group`
+/// and remains valid while this function copies its contents.
 unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
     let raw = unsafe { raw.as_ref()? };
 
