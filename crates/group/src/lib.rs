@@ -1,10 +1,6 @@
 use libc::{sys::types::Gid, unistd::GroupRaw};
 use std::{
-    ffi::{CStr, CString},
-    io,
-    mem::size_of,
-    process::Command,
-    vec,
+    ffi::{CStr, CString, NulError}, io, mem::size_of, process::Command, vec,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -15,12 +11,14 @@ pub enum GroupError {
         error: std::io::Error,
         group_name: String,
     },
-    #[error("Failed to create taskmaster group `{group_name}` on the system")]
+    #[error("Failed to create group `{group_name}` on the system")]
     GroupCreate {
         #[source]
         error: std::io::Error,
         group_name: String,
     },
+    #[error("Impossible to convert provided name")]
+    InvalidName(#[source] NulError),
 }
 
 #[derive(Debug)]
@@ -76,17 +74,9 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
     })
 }
 
-/// # Panics
-///
-/// This function uses `expect` to unwrap the result of `Group::from_name`, which will panic if the group
-/// does not exist after creation. Ensure the group is successfully created before calling this function.
-///
-/// # Errors
-///
-/// Returns a `GroupError` if the group creation process fails or if there is an issue while checking the group.
 impl Group {
     pub fn from_name(group_name: &str) -> Result<Option<Group>, GroupError> {
-        let name = CString::new(group_name).expect("The group name provided contains a 0 byte");
+        let name = CString::new(group_name).map_err(GroupError::InvalidName)?;
         let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
         let mut buffer = vec![0u8; 16 * 1024];
         let mut result: *mut GroupRaw = std::ptr::null_mut();
