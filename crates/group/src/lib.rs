@@ -161,7 +161,7 @@ pub fn is_in_group(name: &str) -> Result<bool, GroupError> {
     }
 }
 
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
