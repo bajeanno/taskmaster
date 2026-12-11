@@ -106,20 +106,7 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
-    let listener = {
-        let original_mask = unsafe { umask(0o117) };
-        let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
-        unsafe { umask(original_mask) };
-
-        bind_result?
-    };
-
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err(|err| {
-        if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
-            logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
-        }
-        Error::SocketChown(err)
-    })?;
+    let listener = bind_listener(taskmaster_gid)?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
@@ -148,6 +135,25 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
 
     join_all(futures).await;
     result
+}
+
+fn bind_listener(taskmaster_gid: Gid) -> Result<UnixListener, Error> {
+    let listener = {
+        let original_mask = unsafe { umask(0o117) };
+        let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
+        unsafe { umask(original_mask) };
+
+        bind_result?
+    };
+
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err(|err| {
+        if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
+            logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
+        }
+        Error::SocketChown(err)
+    })?;
+
+    Ok(listener)
 }
 
 async fn start_tasks_manager(
