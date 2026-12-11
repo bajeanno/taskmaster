@@ -100,17 +100,29 @@ impl Group {
     /// This function panics when called with `group_name` containing a 0 byte.
     pub fn from_name(group_name: &str) -> Result<Option<Group>, GroupError> {
         let name = CString::new(group_name).expect("Unexpected Null byte inside group_name");
-        let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
+
         let mut buffer = vec![0u8; 16 * 1024];
-        let mut result: *mut GroupRaw = std::ptr::null_mut();
-        let result_code = unsafe {
-            libc::unistd::getgrnam_r(
-                name.as_ptr(),
-                group.as_mut_ptr(),
-                buffer.as_mut_ptr().cast(),
-                buffer.len(),
-                &mut result,
-            )
+
+        // Addressing ERANGE error code returned by getgrnam_r by doubling the buffer size
+        // each time until the call passes or the buffer size jumps above the megabyte
+        // any other error is returned immediately
+        let (result_code, result) = loop {
+            let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
+            let mut result: *mut GroupRaw = std::ptr::null_mut();
+            let result_code = unsafe {
+                libc::unistd::getgrnam_r(
+                    name.as_ptr(),
+                    group.as_mut_ptr(),
+                    buffer.as_mut_ptr().cast(),
+                    buffer.len(),
+                    &mut result,
+                )
+            };
+            if result_code == libc::ERANGE && buffer.len() < 1024 * 1024 {
+                buffer.resize(buffer.len() * 2, 0);
+            } else {
+                break (result_code, result);
+            }
         };
 
         if result_code != 0 {
@@ -190,7 +202,9 @@ pub fn is_in_group(name: &str) -> Result<bool, GroupError> {
     }
 
     match Group::from_name(name)? {
-        Some(group) => Ok(groups.contains(&group.gid)),
+        Some(group) => {
+            Ok(group.gid == unsafe { libc::unistd::getgid() } || groups.contains(&group.gid))
+        }
         None => Ok(false),
     }
 }
