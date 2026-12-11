@@ -26,12 +26,9 @@ pub enum GroupError {
 #[derive(Debug, thiserror::Error)]
 pub enum CreatingGroupError {
     #[error("Failed to spawn group creation command")]
-    CommandSpawn {
-        #[source]
-        error: std::io::Error,
-    },
-    #[error("Group creation command failed with exit code {exit_code}")]
-    CommandFailure { exit_code: i32 },
+    CommandSpawn(#[source] std::io::Error),
+    #[error("Group creation command failed with exit code {0}")]
+    CommandFailure(i32),
 }
 
 #[derive(Debug)]
@@ -160,21 +157,19 @@ pub fn create_group(name: &'static str) -> Result<u32, GroupError> {
     let group_create = create_group_creation_command_for_os(name)
         .spawn()
         .map_err(|err| GroupError::GroupCreate {
-            error: CreatingGroupError::CommandSpawn { error: err },
+            error: CreatingGroupError::CommandSpawn(err),
             group_name: name.to_owned(),
         })?
         .wait()
         .map_err(|err| GroupError::GroupCreate {
-            error: CreatingGroupError::CommandSpawn { error: err },
+            error: CreatingGroupError::CommandSpawn(err),
             group_name: name.to_owned(),
         })?;
     if !group_create.success() {
         return Err(GroupError::GroupCreate {
-            error: CreatingGroupError::CommandFailure {
-                exit_code: group_create.code().expect(
-                    "exit code should be available because no signal was sent to the child process",
-                ),
-            },
+            error: CreatingGroupError::CommandFailure(group_create.code().expect(
+                "exit code should be available because no signal was sent to the child process",
+            )),
             group_name: name.to_owned(),
         });
     }
