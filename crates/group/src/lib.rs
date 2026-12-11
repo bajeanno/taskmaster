@@ -9,13 +9,13 @@ use std::{
 
 #[derive(Debug, thiserror::Error)]
 pub enum GroupError {
-    #[error("Failed to check if group already exists:")]
+    #[error("Failed to check if group `{group_name}` already exists:")]
     GroupCheck {
         #[source]
         error: std::io::Error,
         group_name: String,
     },
-    #[error("Failed to create taskmaster group on the system")]
+    #[error("Failed to create taskmaster group `{group_name}` on the system")]
     GroupCreate {
         #[source]
         error: std::io::Error,
