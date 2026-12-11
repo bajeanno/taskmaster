@@ -76,6 +76,14 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
     })
 }
 
+/// # Panics
+///
+/// This function uses `expect` to unwrap the result of `Group::from_name`, which will panic if the group
+/// does not exist after creation. Ensure the group is successfully created before calling this function.
+///
+/// # Errors
+///
+/// Returns a `GroupError` if the group creation process fails or if there is an issue while checking the group.
 impl Group {
     pub fn from_name(group_name: &str) -> Result<Option<Group>, GroupError> {
         let name = CString::new(group_name).expect("The group name provided contains a 0 byte");
