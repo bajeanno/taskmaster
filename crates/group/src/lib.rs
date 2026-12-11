@@ -36,7 +36,7 @@ pub struct Group {
 
 /// Converts a raw group structure from the C library to a Rust Group struct.
 /// This function is unsafe because it dereferences raw pointers and assumes the input is valid.
-/// 
+///
 /// # Safety
 /// The caller must ensure that `raw` points to a valid C `struct group`
 /// and remains valid while this function copies its contents.
@@ -47,10 +47,12 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
         return None;
     }
 
-    let name: String =
-        String::from_utf8_lossy_owned(unsafe { CStr::from_ptr(raw.gr_name) }.to_bytes().to_vec());
-    let password: String =
-        String::from_utf8_lossy_owned(unsafe { CStr::from_ptr(raw.gr_passwd) }.to_bytes().to_vec());
+    let name: String = unsafe { CStr::from_ptr(raw.gr_name) }
+        .to_string_lossy()
+        .to_string();
+    let password: String = unsafe { CStr::from_ptr(raw.gr_passwd) }
+        .to_string_lossy()
+        .to_string();
 
     let mut members = Vec::new();
     let mut offset = 0;
@@ -66,9 +68,11 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
         if member.is_null() {
             break;
         }
-        members.push(String::from_utf8_lossy_owned(
-            unsafe { CStr::from_ptr(member) }.to_bytes().to_vec(),
-        ));
+        members.push(
+            unsafe { CStr::from_ptr(member) }
+                .to_string_lossy()
+                .to_string(),
+        );
         offset += size_of::<*mut std::ffi::c_char>();
     }
 
