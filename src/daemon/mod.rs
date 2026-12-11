@@ -114,11 +114,11 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
         bind_result?
     };
 
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err({
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err(|err| {
         if let Err(err) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
             logging::log_with_msg("Failed to remove socket file", &err, LogLevel::Warning);
         }
-        Error::SocketChown
+        Error::SocketChown(err)
     })?;
 
     let (tasks_manager, routine_stopped_receiver) =
