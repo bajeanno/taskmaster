@@ -35,7 +35,7 @@ pub async fn start_server(
     listener: UnixListener,
     tasks_manager_handle: Arc<TasksManagerHandle>,
 ) -> Result<ServerHandle, StartServerError> {
-    rpc_genie::server::start_server_with_listener(
+    rpc_genie::server::start_server(
         listener,
         MAX_FRAME_SIZE,
         Arc::new(service::Server {
