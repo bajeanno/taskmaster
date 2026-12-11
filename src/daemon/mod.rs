@@ -58,7 +58,7 @@ pub fn is_daemon_started() -> Result<bool, Error> {
 /// # Safety
 ///
 /// Only call when it is safe to call fork()
-pub unsafe fn run(start_mode: StartMode, gid: GroupID) -> Daemonized<(), Error, Pid, Error> {
+pub unsafe fn run(start_mode: StartMode, taskmaster_gid: GroupID) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
@@ -76,7 +76,7 @@ pub unsafe fn run(start_mode: StartMode, gid: GroupID) -> Daemonized<(), Error, 
 
     let result = tokio::runtime::Runtime::new()
         .expect("Failed to init tokio runtime")
-        .block_on(run_daemon(config_state, gid));
+        .block_on(run_daemon(config_state, taskmaster_gid));
 
     pid_file_claim.release_claim();
 
