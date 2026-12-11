@@ -1,6 +1,10 @@
 use libc::{sys::types::Gid, unistd::GroupRaw};
 use std::{
-    ffi::{CStr, CString, NulError}, io, mem::size_of, process::Command, vec,
+    ffi::{CStr, CString},
+    io,
+    mem::size_of,
+    process::Command,
+    vec,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -17,8 +21,6 @@ pub enum GroupError {
         error: std::io::Error,
         group_name: String,
     },
-    #[error("Impossible to convert provided name")]
-    InvalidName(#[source] NulError),
 }
 
 #[derive(Debug)]
@@ -75,8 +77,10 @@ unsafe fn raw_to_group(raw: *const GroupRaw) -> Option<Group> {
 }
 
 impl Group {
+    /// # Panics
+    /// This function panics when called with `group_name` containing a 0 byte.
     pub fn from_name(group_name: &str) -> Result<Option<Group>, GroupError> {
-        let name = CString::new(group_name).map_err(GroupError::InvalidName)?;
+        let name = CString::new(group_name).expect("Unexpected Null byte inside group_name");
         let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
         let mut buffer = vec![0u8; 16 * 1024];
         let mut result: *mut GroupRaw = std::ptr::null_mut();
