@@ -90,14 +90,14 @@ impl Group {
         let name = CString::new(group_name).expect("Unexpected Null byte inside group_name");
 
         let mut buffer = vec![0u8; 16 * 1024];
+        let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
+        let mut result: *mut GroupRaw = std::ptr::null_mut();
 
         // Addressing ERANGE error code returned by getgrnam_r by doubling the buffer size
         // each time until the call passes or the buffer size jumps above the megabyte
         // any other error is returned immediately
-        let (result_code, result) = loop {
-            let mut group = std::mem::MaybeUninit::<GroupRaw>::uninit();
-            let mut result: *mut GroupRaw = std::ptr::null_mut();
-            let result_code = unsafe {
+        let result_code = loop {
+            let code = unsafe {
                 libc::unistd::getgrnam_r(
                     name.as_ptr(),
                     group.as_mut_ptr(),
@@ -106,10 +106,10 @@ impl Group {
                     &mut result,
                 )
             };
-            if result_code == libc::ERANGE && buffer.len() < 1024 * 1024 {
+            if code == libc::ERANGE && buffer.len() < 1024 * 1024 {
                 buffer.resize(buffer.len() * 2, 0);
             } else {
-                break (result_code, result);
+                break code;
             }
         };
 
