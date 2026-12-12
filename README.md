@@ -15,17 +15,18 @@ Taskmaster is a Unix process supervisor written in Rust. It runs configured task
 
 Taskmaster uses Unix facilities including Unix domain sockets, process signals, file locking, and `fork`. It uses `/etc/taskmaster.d/` for configuration, `/var/run/taskmaster.d/` for its socket and PID file, and `/var/log/taskmaster.log` for daemonized output. Ensure those directories exist and the account running Taskmaster has the required access. A normal release run daemonizes, debug builds run the daemon in the foreground.
 
-#### Daemon and socket required permissions
-On each start, the daemon will check for/create a `taskmaster` group on the system which will be used to own the unix socket. 
+### Required permissions
 
-This and the pid file creates the need to be root to start the daemon. This also ensures only user that are part of the `taskmaster` group on your system can interact with taskmaster as we believe it can be a powerful piece of a system at some point.
+On each start, the daemon checks for or creates a `taskmaster` group on the system and uses it to own the Unix socket.
 
-The unix socket is created with mode `0o660` (read/write for the owner and the `taskmaster` group, no access for anyone else): the daemon sets a restrictive umask around the `bind()` call so the socket is born with those permissions, then chowns it to the `taskmaster` group.
+This, together with writing the PID file, requires the daemon to be started as root. It also means only users who are members of the `taskmaster` group on your system can interact with Taskmaster, as we believe it may become a powerful part of the system.
+
+The Unix socket is created with mode `0o660` (read/write for the owner and the `taskmaster` group, no access for anyone else): the daemon sets a restrictive umask around the `bind()` call so the socket is created with those permissions, then sets its group to `taskmaster`.
 
 | Action            | Permission needed                             |
 | ----------------- | --------------------------------------------- |
 | start the daemon  | `root` or `sudo` (uid 0)                      |
-| use the cli/shell | `root`, `sudo`, or part of `taskmaster` group |
+| use the CLI/shell | `root`, `sudo`, or part of `taskmaster` group |
 
 ## Build and run
 
@@ -37,12 +38,12 @@ cargo build --release
 
 Run it with the permissions and runtime directories described above:
 
-by being root:
+As root:
 ```sh
 ./target/release/taskmaster
 ```
 
-or with sudo:
+Or with `sudo`:
 ```sh
 sudo ./target/release/taskmaster
 ```

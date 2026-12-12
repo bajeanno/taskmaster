@@ -106,7 +106,7 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
-    let listener = unsafe { bind_listener(taskmaster_gid) }?;
+    let listener = unsafe { bind_listener(taskmaster_gid).await }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
@@ -137,10 +137,20 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     result
 }
 
+/// Binds a [`UnixListener`] on the RPC socket path with mode `0o660` and sets the
+/// socket file's group to `socket_group_id`, so that only the socket owner and
+/// members of the `taskmaster` group can communicate with the daemon
+/// (root always can).
+///
+/// `UnixListener::bind` panics when called outside a Tokio runtime, so this
+/// function is `async` even though it never awaits: its body can then only run
+/// when polled inside the runtime.
+///
 /// # Safety
-/// Only call when it's safe to change process global umask
-/// (i.e. not when a concurrent task could create a file as the file could be created using unchecked permissions)
-unsafe fn bind_listener(taskmaster_gid: Gid) -> Result<UnixListener, Error> {
+/// Only call when it is safe to change the process-global umask — i.e. not while a
+/// concurrent task could create a file, which would then be created with unchecked
+/// permissions.
+async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Error> {
     let listener = {
         let original_mask = unsafe { umask(0o117) };
         let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
@@ -149,7 +159,7 @@ unsafe fn bind_listener(taskmaster_gid: Gid) -> Result<UnixListener, Error> {
         bind_result?
     };
 
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(taskmaster_gid)).map_err(|err| {
+   chown(RPC_UNIX_SOCKET_PATH, None, Some(socket_group_id)).map_err(|err| {
         if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
             logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
         }
