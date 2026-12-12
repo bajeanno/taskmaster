@@ -159,7 +159,7 @@ async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Erro
         bind_result?
     };
 
-   chown(RPC_UNIX_SOCKET_PATH, None, Some(socket_group_id)).map_err(|err| {
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(socket_group_id)).map_err(|err| {
         if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
             logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
         }
