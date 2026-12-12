@@ -5,6 +5,8 @@ pub use error::Error;
 mod config_state;
 pub use config_state::ReloadType;
 mod task_manager;
+use libc::sys::types::Gid;
+use logging::LogLevel;
 pub use task_manager::{Handle as TasksManagerHandle, ServerCommandError, TasksManagerStatus};
 
 mod claim_pid;
@@ -22,7 +24,7 @@ use daemonize::{
     Daemonized, DaemonizedOk, DefaultDaemonized, try_daemonized, try_daemonized_outside,
 };
 
-use libc::sys::types::Pid;
+use libc::{sys::types::Pid, unistd::umask};
 #[cfg(test)]
 use test_utils::TestDir;
 
@@ -32,9 +34,12 @@ use crate::daemon::{
     signal_handling::SignalError,
     task_manager::{RoutineStoppedReceiver, TaskManagerCommand},
 };
+use crate::rpc::RPC_UNIX_SOCKET_PATH;
 use config::TaskConfig;
+use std::os::unix::fs::chown;
 use std::{panic, pin::Pin, sync::Arc, time::Duration};
 use tokio::{
+    net::UnixListener,
     sync::{mpsc, oneshot},
     time::timeout,
 };
@@ -55,7 +60,7 @@ pub fn is_daemon_started() -> Result<bool, Error> {
 /// # Safety
 ///
 /// Only call when it is safe to call fork()
-pub unsafe fn run(start_mode: StartMode) -> Daemonized<(), Error, Pid, Error> {
+pub unsafe fn run(start_mode: StartMode, taskmaster_gid: Gid) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
@@ -73,7 +78,7 @@ pub unsafe fn run(start_mode: StartMode) -> Daemonized<(), Error, Pid, Error> {
 
     let result = tokio::runtime::Runtime::new()
         .expect("Failed to init tokio runtime")
-        .block_on(run_daemon(config_state));
+        .block_on(run_daemon(config_state, taskmaster_gid));
 
     pid_file_claim.release_claim();
 
@@ -97,14 +102,16 @@ struct FutureToJoin {
     name: &'static str,
 }
 
-async fn run_daemon(config_state: ConfigState) -> Result<(), Error> {
+async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<(), Error> {
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
+
+    let listener = unsafe { bind_listener(taskmaster_gid).await }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
 
-    futures = start_server(futures, Arc::clone(&tasks_manager)).await?;
+    futures = start_server(futures, listener, Arc::clone(&tasks_manager)).await?;
 
     let handle_signals_error_receiver =
         start_handle_signals_loop(&mut futures, tasks_manager).await;
@@ -128,6 +135,38 @@ async fn run_daemon(config_state: ConfigState) -> Result<(), Error> {
 
     join_all(futures).await;
     result
+}
+
+/// Binds a [`UnixListener`] on the RPC socket path with mode `0o660` and sets the
+/// socket file's group to `socket_group_id`, so that only the socket owner and
+/// members of the `taskmaster` group can communicate with the daemon
+/// (root always can).
+///
+/// `UnixListener::bind` panics when called outside a Tokio runtime, so this
+/// function is `async` even though it never awaits: its body can then only run
+/// when polled inside the runtime.
+///
+/// # Safety
+/// Only call when it is safe to change the process-global umask — i.e. not while a
+/// concurrent task could create a file, which would then be created with unchecked
+/// permissions.
+async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Error> {
+    let listener = {
+        let original_mask = unsafe { umask(0o117) };
+        let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
+        unsafe { umask(original_mask) };
+
+        bind_result?
+    };
+
+    chown(RPC_UNIX_SOCKET_PATH, None, Some(socket_group_id)).map_err(|err| {
+        if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
+            logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
+        }
+        Error::SocketChown(err)
+    })?;
+
+    Ok(listener)
 }
 
 async fn start_tasks_manager(
@@ -157,9 +196,10 @@ async fn start_tasks_manager(
 
 async fn start_server(
     mut futures: Vec<FutureToJoin>,
+    listener: UnixListener,
     tasks_manager: Arc<task_manager::Handle>,
 ) -> Result<Vec<FutureToJoin>, Error> {
-    let server_handle = match crate::rpc::start_server(tasks_manager).await {
+    let server_handle = match crate::rpc::start_server(listener, tasks_manager).await {
         Ok(server_handle) => server_handle,
         Err(err) => {
             join_all(futures).await;

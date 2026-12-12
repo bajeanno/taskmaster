@@ -29,6 +29,19 @@ impl PidFileLock {
         })
     }
 
+    pub(super) fn open_read_only(pid_file_path: &str) -> Result<Self, ClaimError> {
+        let file = OpenOptions::new()
+            .create(false)
+            .write(false)
+            .read(true)
+            .truncate(false)
+            .open(pid_file_path)
+            .map_err(ClaimError::OpenFile)?;
+        Ok(Self {
+            file: FileLock::new(file),
+        })
+    }
+
     pub fn lock(&self) -> Result<PidFileLockGuard<'_>, ClaimError> {
         Ok(PidFileLockGuard {
             file: self.file.lock().map_err(ClaimError::Flock)?,
