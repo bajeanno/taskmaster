@@ -106,7 +106,7 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
-    let listener = bind_listener(taskmaster_gid)?;
+    let listener = unsafe { bind_listener(taskmaster_gid) }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
@@ -137,7 +137,10 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
     result
 }
 
-fn bind_listener(taskmaster_gid: Gid) -> Result<UnixListener, Error> {
+/// # Safety
+/// Only call when it's safe to change process global umask
+/// (i.e. not when a concurrent task could create a file as the file could be created using unchecked permissions)
+unsafe fn bind_listener(taskmaster_gid: Gid) -> Result<UnixListener, Error> {
     let listener = {
         let original_mask = unsafe { umask(0o117) };
         let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
