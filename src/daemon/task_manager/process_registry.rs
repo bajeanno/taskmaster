@@ -144,7 +144,7 @@ impl ProcessRegistry {
         if procs_delta > 0 {
             info!(
                 "stopping {} processes for task {}",
-                -procs_delta,
+                procs_delta.abs(),
                 new_task_config.name()
             );
             // new_num_procs cannot be 0 as it's checked in the parsing
@@ -164,7 +164,7 @@ impl ProcessRegistry {
         } else if procs_delta < 0 {
             info!(
                 "starting {} new processes for task {}",
-                -procs_delta,
+                procs_delta.abs(),
                 new_task_config.name()
             );
             let mut lock = self.0.lock().await;
