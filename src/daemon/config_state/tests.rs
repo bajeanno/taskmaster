@@ -1,11 +1,12 @@
 use serializable_error::SerializableError;
 
+use crate::daemon::config_state::ConfigStateBuilder;
 use crate::daemon::{ConfigFileLoadOutcome, TestDir};
 use std::error::Error;
 use std::sync::Arc;
 use std::{assert_matches, io};
 
-use super::{ConfigState, DEFAULT_TASKS_FILE, InitFile, InitFileError, ReloadType};
+use super::{ConfigState, DEFAULT_TASKS_FILE, InitFile, InitFileError, LoadType};
 
 const VALID_YAML: &str = r#"tasks:
   testprog:
@@ -43,25 +44,6 @@ fn test_from_content_activates_config() {
 }
 
 #[test]
-fn test_take_returns_previous_state_and_resets_to_uninitialized() {
-    let mut state = ConfigState::from_content(VALID_YAML.to_string(), "".to_string());
-    let taken = state.take();
-    assert_matches!(taken, ConfigState::Active { .. });
-    assert_matches!(state, ConfigState::Uninitialized);
-}
-
-#[test]
-fn test_take_preserves_underlying_config() {
-    let mut state = ConfigState::from_content(VALID_YAML.to_string(), "".to_string());
-    let original = expect_active(&state);
-    let taken = state.take();
-    match taken {
-        ConfigState::Active { config, .. } => assert!(Arc::ptr_eq(&config, &original)),
-        _ => panic!("expected Active"),
-    }
-}
-
-#[test]
 fn test_error_display_messages() {
     let open_err = InitFileError::Open {
         io_error: SerializableError::new(io::Error::other("boom")),
@@ -91,8 +73,9 @@ fn test_error_display_messages() {
 fn test_load_config_temp_config_returns_active_with_file_path() {
     let tmp = TestDir::new("temp_config");
     let tasks_path = tmp.write("tasks.yaml", VALID_YAML);
-    let state = ConfigState::default()
-        .load_config(ReloadType::TempConfig(tasks_path.clone()))
+    let state = ConfigStateBuilder::new()
+        .load_type(LoadType::TempConfig(tasks_path.clone()))
+        .load()
         .unwrap();
     match state {
         ConfigState::Active {
@@ -115,10 +98,11 @@ fn test_load_config_temp_config_returns_active_with_file_path() {
 fn test_load_config_use_current_reloads_current_file() {
     let tmp = TestDir::new("use_current");
     let tasks_path = tmp.write("tasks.yaml", VALID_YAML);
-    let active = ConfigState::default()
-        .load_config(ReloadType::TempConfig(tasks_path.clone()))
+    let active = ConfigStateBuilder::new()
+        .load_type(LoadType::TempConfig(tasks_path.clone()))
+        .load()
         .unwrap();
-    let reloaded = active.load_config(ReloadType::UseCurrent).unwrap();
+    let reloaded = active.reload_config(LoadType::UseCurrent).unwrap();
     match reloaded {
         ConfigState::Active {
             config,
@@ -140,8 +124,9 @@ fn test_load_config_use_current_reloads_current_file() {
 fn test_load_config_missing_file_creates_template() {
     let tmp = TestDir::new("missing_file_creates_template");
     let missing_path = tmp.join("not_created.yaml");
-    let state = ConfigState::default()
-        .load_config(ReloadType::TempConfig(missing_path.clone()))
+    let state = ConfigStateBuilder::new()
+        .load_type(LoadType::TempConfig(missing_path.clone()))
+        .load()
         .unwrap();
     match state {
         ConfigState::Active {
@@ -164,8 +149,9 @@ fn test_load_config_missing_file_creates_template() {
 fn test_load_config_invalid_yaml_returns_load_error() {
     let tmp = TestDir::new("invalid_yaml");
     let tasks_path = tmp.write("tasks.yaml", "not: [valid");
-    let state = ConfigState::default()
-        .load_config(ReloadType::TempConfig(tasks_path))
+    let state = ConfigStateBuilder::new()
+        .load_type(LoadType::TempConfig(tasks_path.clone()))
+        .load()
         .unwrap();
     assert_matches!(state, ConfigState::LoadError { .. });
 }

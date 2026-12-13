@@ -3,7 +3,7 @@ mod error;
 pub use config::ConfigFileLoadOutcome;
 pub use error::Error;
 mod config_state;
-pub use config_state::ReloadType;
+pub use config_state::LoadType;
 mod task_manager;
 use libc::sys::types::Gid;
 use logging::LogLevel;

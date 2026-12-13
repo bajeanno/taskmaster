@@ -5,35 +5,37 @@ use crate::daemon::{
     ConfigFileLoadOutcome,
     config::{Config, task::TaskConfigDiff},
     config_state::{
-        ConfigState::{self, Active, LoadError, Uninitialized},
-        ErrorParsingConfigFile, ReloadType,
+        ConfigState::{self, Active, LoadError},
+        ErrorParsingConfigFile, LoadType,
     },
 };
 
 impl Routine {
     pub async fn reload_config(
         &mut self,
-        reload_command: ReloadType,
+        reload_command: LoadType,
     ) -> Result<ConfigFileLoadOutcome, ServerCommandError> {
         logging::info!("Reloading configuration");
-        match self.config_state.load_config(reload_command)? {
+        match self.config_state.reload_config(reload_command)? {
             Active {
                 config: new_config,
                 config_file_path: current_config_file,
                 config_file_load_outcome,
             } => {
-                let current_config_state = self.config_state.take();
-                self.config_state = Active {
-                    config: Arc::clone(&new_config),
-                    config_file_path: current_config_file,
-                    config_file_load_outcome,
-                };
+                let current_config_state = std::mem::replace(
+                    &mut self.config_state,
+                    Active {
+                        config: Arc::clone(&new_config),
+                        config_file_path: current_config_file,
+                        config_file_load_outcome,
+                    },
+                );
                 match current_config_state {
                     Active {
                         config: current_config,
                         ..
                     } => self.update_processes(&current_config, &new_config).await,
-                    Uninitialized | LoadError(_) => self.start_tasks(&new_config.tasks).await,
+                    LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
                 Ok(config_file_load_outcome)
             }
@@ -41,7 +43,7 @@ impl Routine {
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
-            } => {
+            }) => {
                 logging::warning!(
                     "Failed to load new configuration from {config_file_path},\
                     keeping the current configuration running: {error}"
@@ -50,10 +52,6 @@ impl Routine {
                     source: error,
                     config_file_path,
                 })
-            }
-
-            ConfigState::Uninitialized => {
-                unreachable!("ConfigState::from_config_file cannot return Uninitialized")
             }
         }
     }
@@ -176,7 +174,6 @@ mod tests {
     fn config(content: &str) -> Arc<crate::daemon::config::Config> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
             ConfigState::Active { config, .. } => config,
-            ConfigState::Uninitialized => panic!("config should be active"),
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,

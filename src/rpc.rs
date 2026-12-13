@@ -49,7 +49,7 @@ pub async fn start_server(
 #[rpc_genie::service]
 mod service {
     use crate::daemon::{
-        ConfigFileLoadOutcome, ReloadType, ServerCommandError, TasksManagerHandle,
+        ConfigFileLoadOutcome, LoadType, ServerCommandError, TasksManagerHandle,
         TasksManagerStatus,
     };
     use std::sync::Arc;
@@ -67,7 +67,7 @@ mod service {
         }
 
         #[remote_method]
-        pub async fn reload(&self, reload_type: ReloadType) -> Result<ConfigFileLoadOutcome> {
+        pub async fn reload(&self, reload_type: LoadType) -> Result<ConfigFileLoadOutcome> {
             self.tasks_manager_handle.reload(reload_type).await
         }
 

@@ -91,10 +91,6 @@ impl Routine {
                 Err(ServerCommandError::InvalidConfig(invalid_config.clone()))
             }
             Active { .. } => Ok(()),
-            ConfigState::Uninitialized => unreachable!(
-                "ConfigState should never be Uninitialized by the point the routine that listens \
-                 for events is started"
-            ),
         }
     }
 

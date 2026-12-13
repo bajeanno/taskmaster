@@ -1,6 +1,6 @@
 mod signal_channel;
 
-use crate::daemon::{config_state::ReloadType, task_manager::Handle};
+use crate::daemon::{config_state::LoadType, task_manager::Handle};
 use signal::Signal;
 use signal_channel::SignalChannel;
 use std::{
@@ -87,7 +87,7 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
     if let Ok(signal) = Signal::from_c_int(signum) {
         match signal {
             Signal::SIGHUP => {
-                let _ = tasks_manager_handle.reload(ReloadType::UseCurrent).await;
+                let _ = tasks_manager_handle.reload(LoadType::UseCurrent).await;
             }
 
             Signal::SIGINT | Signal::SIGTERM => {
