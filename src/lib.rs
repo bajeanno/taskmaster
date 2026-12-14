@@ -6,8 +6,14 @@ mod start_mode;
 use std::{process::ExitCode, thread::sleep, time::Duration};
 
 use daemonize::{Daemonized, DaemonizedOk, try_daemonized, try_daemonized_outside};
-use group::{Group, create_group};
-use libc::sys::types::Gid;
+use libc::sys::types::Uid;
+
+#[cfg(not(debug_assertions))]
+use {
+    group::{Group, create_group},
+    libc::sys::types::Gid,
+};
+
 use logging::LogLevel;
 use rustyline::error::ReadlineError;
 
@@ -23,6 +29,8 @@ enum Error {
     NotRoot,
     #[error("Taskmaster failed to set up system group")]
     GroupError(#[from] group::GroupError),
+    #[error("Taskmaster failed to set up system user")]
+    UserError(#[from] user::UserError),
 
     // Daemon errors
     #[error("Failed to check if daemon is started")]
@@ -88,20 +96,21 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
             return Daemonized::OutsideDaemon(Ok(()));
         }
 
-        #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
-        try_daemonized_outside!(check_root());
-
-        let taskmaster_gid = {
-            if cfg!(debug_assertions) {
-                unsafe { libc::unistd::getgid() }
-            } else {
-                try_daemonized_outside!(get_taskmaster_group_id())
-            }
+        #[cfg(debug_assertions)]
+        let (taskmaster_uid, taskmaster_gid) =
+            (Option::<Uid>::None, unsafe { libc::unistd::getgid() });
+        #[cfg(not(debug_assertions))]
+        // not checking root in tests (would require sudo and hide unwanted permission errors)
+        let (taskmaster_uid, taskmaster_gid) = {
+            try_daemonized_outside!(check_root());
+            let uid = try_daemonized_outside!(get_taskmaster_user_id());
+            let gid = try_daemonized_outside!(get_taskmaster_group_id());
+            (Some(uid), gid)
         };
 
         maybe_rl = Some(rl);
 
-        match try_daemonized!(unsafe { daemon::run(start_mode, taskmaster_gid) }) {
+        match try_daemonized!(unsafe { daemon::run(start_mode, taskmaster_uid, taskmaster_gid) }) {
             DaemonizedOk::InsideDaemon(()) => return Daemonized::InsideDaemon(Ok(())),
             DaemonizedOk::OutsideDaemon(_pid) => {
                 // waiting a bit for the daemon to start before starting client
@@ -125,6 +134,16 @@ fn check_root() -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(not(debug_assertions))]
+fn get_taskmaster_user_id() -> Result<Uid, Error> {
+    let user_name = "taskmaster";
+    Ok(match user::check_user_exists(user_name)? {
+        Some(user) => user.uid,
+        None => user::create_user(user_name)?,
+    })
+}
+
+#[cfg(not(debug_assertions))]
 fn get_taskmaster_group_id() -> Result<Gid, Error> {
     let group_name = "taskmaster";
     let gid = match Group::from_name(group_name)? {

@@ -23,6 +23,17 @@ pub struct GroupRaw {
     pub gr_mem: *mut *mut c_char,
 }
 
+#[repr(C)]
+pub struct PasswdRaw {
+    pub pw_name: *mut c_char,
+    pub pw_passwd: *mut c_char,
+    pub pw_uid: Uid,
+    pub pw_gid: Gid,
+    pub pw_gecos: *mut c_char,
+    pub pw_dir: *mut c_char,
+    pub pw_shell: *mut c_char,
+}
+
 #[link(name = "c")]
 unsafe extern "C" {
     pub fn fork() -> crate::sys::types::Pid;
@@ -37,9 +48,15 @@ unsafe extern "C" {
 
     pub fn getuid() -> Uid;
 
+    pub fn geteuid() -> Uid;
+
     pub fn getgid() -> Gid;
 
+    pub fn setuid(uid: Uid) -> c_int;
+
     pub fn setgid(gid: Gid) -> c_int;
+
+    pub fn setgroups(ngroups: size_t, grouplist: *const Gid) -> c_int;
 
     pub fn getgroups(gidsetsize: c_int, grouplist: *mut Gid) -> c_int;
 
@@ -49,5 +66,13 @@ unsafe extern "C" {
         buffer: *mut c_char,
         buffer_len: usize,
         result: *mut *mut GroupRaw,
+    ) -> c_int;
+
+    pub fn getpwnam_r(
+        name: *const c_char,
+        passwd: *mut PasswdRaw,
+        buffer: *mut c_char,
+        buffer_len: usize,
+        result: *mut *mut PasswdRaw,
     ) -> c_int;
 }

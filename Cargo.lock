@@ -1033,6 +1033,7 @@ dependencies = [
  "signal",
  "thiserror",
  "tokio",
+ "user",
 ]
 
 [[package]]
@@ -1152,6 +1153,14 @@ name = "unsafe-libyaml"
 version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
+
+[[package]]
+name = "user"
+version = "0.1.0"
+dependencies = [
+ "libc 0.1.0",
+ "thiserror",
+]
 
 [[package]]
 name = "utf8parse"
