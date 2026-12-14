@@ -63,7 +63,18 @@ async fn check_current_config_state(client: &ClientHandle) -> Result<(), crate::
         .map_err(crate::Error::CheckingCurrentConfigState)?;
 
     match status_result {
-        Ok(_) => {}
+        Ok(status) => {
+            if status.config_file_load_outcome
+                == crate::daemon::ConfigFileLoadOutcome::DefaultConfigCreated
+                || status.config_file_load_outcome
+                    == crate::daemon::ConfigFileLoadOutcome::TemplateConfig
+            {
+                logging::warning!(
+                    "The current config file contains the template config. Edit it to configure \
+                     your tasks."
+                );
+            }
+        }
         Err(ref err @ ServerCommandError::InvalidConfig(ref _error_parsing_config_file)) => {
             logging::log(err, LogLevel::Warning);
         }

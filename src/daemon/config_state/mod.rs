@@ -15,14 +15,17 @@ mod tests;
 #[allow(dead_code)]
 #[derive(Debug, Default)]
 pub enum ConfigState {
-    Active {
-        config: Arc<Config>,
-        config_file_path: String,
-        config_file_load_outcome: ConfigFileLoadOutcome,
-    },
+    Active(ActiveConfig),
     #[default]
     Uninitialized,
     LoadError(ErrorParsingConfigFile),
+}
+
+#[derive(Debug)]
+pub struct ActiveConfig {
+    pub config: Arc<Config>,
+    pub config_file_path: String,
+    pub config_file_load_outcome: ConfigFileLoadOutcome,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, thiserror::Error)]
@@ -146,11 +149,11 @@ impl ConfigState {
         use std::io::Cursor;
 
         let config = Config::from_reader(Cursor::new(content)).expect("Parse error");
-        Self::Active {
+        Self::Active(ActiveConfig {
             config: Arc::new(config),
             config_file_path: file_path,
             config_file_load_outcome: ConfigFileLoadOutcome::Loaded,
-        }
+        })
     }
 
     pub fn from_default_config_file() -> Result<Self, InitFileError> {
@@ -164,11 +167,11 @@ impl ConfigState {
     pub fn load_config(&self, reload_command: ReloadType) -> Result<Self, InitFileError> {
         let config_file_path = self.get_file_path_to_use(reload_command)?;
         match Config::from_file_path(&config_file_path) {
-            Ok((config, config_file_load_outcome)) => Ok(Self::Active {
+            Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
                 config: Arc::new(config),
                 config_file_path,
                 config_file_load_outcome,
-            }),
+            })),
             Err(err) => Ok(Self::LoadError(ErrorParsingConfigFile {
                 error: err,
                 config_file_path,
@@ -180,9 +183,7 @@ impl ConfigState {
         Ok(match reload_command {
             ReloadType::UseDefault => InitFile::fetch()?.default_config_file_path,
             ReloadType::UseCurrent => match self {
-                Active {
-                    config_file_path, ..
-                } => config_file_path.clone(),
+                Active(active_config) => active_config.config_file_path.clone(),
                 ConfigState::Uninitialized => InitFile::fetch()?.default_config_file_path,
                 ConfigState::LoadError(ErrorParsingConfigFile {
                     config_file_path, ..
@@ -198,25 +199,21 @@ impl ConfigState {
 
     pub fn restore_config_file(&self) -> Result<(), RestoreConfigFileError> {
         match self {
-            Active {
-                config,
-                config_file_path,
-                ..
-            } => {
+            Active(active_config) => {
                 let file = OpenOptions::new()
                     .create(true)
                     .write(true)
                     .truncate(true)
-                    .open(config_file_path.as_str())
+                    .open(active_config.config_file_path.as_str())
                     .map_err(|err| RestoreConfigFileError::Open {
                         io_error: SerializableError::new(err),
-                        file_path: config_file_path.clone(),
+                        file_path: active_config.config_file_path.clone(),
                     })?;
-                config
-                    .to_writer(file)
-                    .map_err(|err| RestoreConfigFileError::Serialize {
+                active_config.config.to_writer(file).map_err(|err| {
+                    RestoreConfigFileError::Serialize {
                         serde_yaml_error: SerializableError::new(err),
-                    })?;
+                    }
+                })?;
             }
             ConfigState::Uninitialized | ConfigState::LoadError { .. } => {
                 return Err(RestoreConfigFileError::BadConfig);

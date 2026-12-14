@@ -82,8 +82,9 @@ impl Routine {
     }
 
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
-        if let ConfigState::Active { config, .. } = &self.config_state {
-            self.start_tasks(&Arc::clone(config).tasks).await;
+        if let ConfigState::Active(active_config) = &self.config_state {
+            self.start_tasks(&Arc::clone(&active_config.config).tasks)
+                .await;
         }
 
         let logs_handle = tokio::spawn(Self::listen_for_logs(log_receiver, self.clients.clone()));
@@ -161,7 +162,9 @@ mod tests {
 
     fn task_from_yaml(content: &str, task_name: &str) -> Arc<crate::daemon::config::TaskConfig> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
-            ConfigState::Active { config, .. } => config.tasks.get(task_name).unwrap().clone(),
+            ConfigState::Active(active_config) => {
+                active_config.config.tasks.get(task_name).unwrap().clone()
+            }
             _ => panic!("config should parse"),
         }
     }

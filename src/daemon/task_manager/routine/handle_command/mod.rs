@@ -3,7 +3,10 @@ mod reload;
 use super::{Client, Routine, ServerCommandError, TaskManagerCommand};
 use crate::daemon::{
     config::TaskConfig,
-    config_state::ConfigState::{self, Active},
+    config_state::{
+        ActiveConfig,
+        ConfigState::{self, Active},
+    },
 };
 use std::sync::Arc;
 
@@ -19,10 +22,15 @@ impl Routine {
     ) -> Result<ShouldStopEventLoop, ServerCommandError> {
         match command {
             TaskManagerCommand::ListProcesses(list_sender) => {
-                self.check_if_current_config_file_is_valid()?;
+                let config_file_load_outcome =
+                    self.get_active_config_file()?.config_file_load_outcome;
 
                 list_sender
-                    .send(self.processes.list_processes().await)
+                    .send(
+                        self.processes
+                            .list_processes(config_file_load_outcome)
+                            .await,
+                    )
                     .expect("Receiver should never be dropped");
             }
 
@@ -33,46 +41,46 @@ impl Routine {
             }
 
             TaskManagerCommand::Starttask { task_name } => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.handle_start_task_command(task_name).await?;
             }
 
             TaskManagerCommand::Restarttask { task_name } => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.processes.stop_task(&task_name).await?;
                 self.handle_start_task_command(task_name).await?;
             }
 
             TaskManagerCommand::Stoptask { task_name } => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.processes.stop_task(task_name).await?;
             }
 
             TaskManagerCommand::SubscribeTotaskEvents { task_name, client } => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.handle_subscribe_to_task_events(task_name, client)
                     .await?;
             }
 
             TaskManagerCommand::UnsubscribeTotaskEvents { task_name, client } => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.handle_unsubscribe_to_task_events(task_name, client)
                     .await?;
             }
 
             TaskManagerCommand::StopAllProcesses => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.processes.stop_and_join_all_processes().await;
             }
 
             TaskManagerCommand::RestoreConfigFile => {
-                self.check_if_current_config_file_is_valid()?;
+                self.get_active_config_file()?;
 
                 self.config_state.restore_config_file()?;
             }
@@ -85,12 +93,12 @@ impl Routine {
         Ok(ShouldStopEventLoop::False)
     }
 
-    fn check_if_current_config_file_is_valid(&self) -> Result<(), ServerCommandError> {
-        match self.config_state {
-            ConfigState::LoadError(ref invalid_config) => {
+    fn get_active_config_file(&self) -> Result<&ActiveConfig, ServerCommandError> {
+        match &self.config_state {
+            ConfigState::LoadError(invalid_config) => {
                 Err(ServerCommandError::InvalidConfig(invalid_config.clone()))
             }
-            Active { .. } => Ok(()),
+            ConfigState::Active(active_config) => Ok(active_config),
             ConfigState::Uninitialized => unreachable!(
                 "ConfigState should never be Uninitialized by the point the routine that listens \
                  for events is started"
@@ -140,8 +148,8 @@ impl Routine {
     }
 
     fn get_task_config(&self, task_name: &str) -> Option<Arc<TaskConfig>> {
-        if let Active { config, .. } = &self.config_state {
-            config.tasks.get(task_name).map(Arc::clone)
+        if let Active(active_config) = &self.config_state {
+            active_config.config.tasks.get(task_name).map(Arc::clone)
         } else {
             None
         }

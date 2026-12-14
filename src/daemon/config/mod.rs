@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub enum ConfigFileLoadOutcome {
     Loaded,
     DefaultConfigCreated,
+    TemplateConfig,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +79,19 @@ impl From<Config> for TmpConfig {
 }
 
 impl Config {
+    fn is_template(&self) -> bool {
+        let template_tasks = TmpConfig::template()
+            .tasks()
+            .expect("built-in template config should be valid");
+
+        self.tasks.len() == template_tasks.len()
+            && template_tasks.iter().all(|(name, template_task)| {
+                self.tasks
+                    .get(name)
+                    .is_some_and(|task| task.as_ref() == template_task)
+            })
+    }
+
     pub fn to_writer(&self, file: impl std::io::Write) -> Result<(), serde_yaml::Error> {
         serde_yaml::to_writer(file, &TmpConfig::from(self.clone()))?;
         Ok(())
@@ -126,7 +140,15 @@ impl Config {
         })?;
 
         Self::from_reader(file)
-            .map(|config| (config, outcome))
+            .map(|config| {
+                let outcome = match outcome {
+                    ConfigFileLoadOutcome::Loaded if config.is_template() => {
+                        ConfigFileLoadOutcome::TemplateConfig
+                    }
+                    outcome => outcome,
+                };
+                (config, outcome)
+            })
             .map_err(|err| ParseError::InvalidConfig {
                 file: file_name.to_string(),
                 serde_yaml_error: SerializableError::new(err),
@@ -148,6 +170,17 @@ mod tests {
             *task.name_mut() = name.clone();
         }
         assert_eq!(config, TmpConfig::template());
+    }
+
+    #[test]
+    fn existing_template_file_is_identified_during_parsing() {
+        let tmp = crate::daemon::TestDir::new("existing_template_config");
+        let template_yaml = serde_yaml::to_string(&TmpConfig::template()).unwrap();
+        let path = tmp.write("template.yaml", &template_yaml);
+
+        let (_, outcome) = Config::from_file_path(&path).unwrap();
+
+        assert_eq!(outcome, ConfigFileLoadOutcome::TemplateConfig);
     }
 
     #[test]

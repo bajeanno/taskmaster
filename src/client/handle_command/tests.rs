@@ -15,7 +15,7 @@ async fn status() {
         expectation_setter
             .status()
             .call()
-            .returns(Ok(TasksManagerStatus::new()));
+            .returns(Ok(TasksManagerStatus::new(ConfigFileLoadOutcome::Loaded)));
     });
 
     let res = handle_command(

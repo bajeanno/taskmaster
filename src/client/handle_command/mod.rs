@@ -128,6 +128,9 @@ async fn handle_reload_command(
         ConfigFileLoadOutcome::DefaultConfigCreated => {
             println!("reload: file was not found so a new one with a template config was created")
         }
+        ConfigFileLoadOutcome::TemplateConfig => {
+            println!("reload: current config contains the template config")
+        }
     }
     Ok(())
 }

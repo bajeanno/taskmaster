@@ -4,7 +4,7 @@ use tokio::sync::{Mutex, mpsc::UnboundedSender};
 
 use super::{ServerCommandError, status::TasksManagerStatus};
 use crate::daemon::{
-    config::TaskConfig,
+    config::{ConfigFileLoadOutcome, TaskConfig},
     process::Process,
     process_handler::{LogSender, NominativeStatus, Status},
 };
@@ -95,25 +95,31 @@ impl ProcessRegistry {
         }
     }
 
-    pub async fn list_processes(&self) -> TasksManagerStatus {
-        self.0.lock().await.values().fold(TasksManagerStatus::new(), |mut list, processes| {
-            let Some(first_process) = processes.iter().next() else {
-                unreachable!(
-                    "Should always have at least one process. Having 0 should lead to a parsing \
-                     error"
+    pub async fn list_processes(
+        &self,
+        config_file_load_outcome: ConfigFileLoadOutcome,
+    ) -> TasksManagerStatus {
+        self.0.lock().await.values().fold(
+            TasksManagerStatus::new(config_file_load_outcome),
+            |mut acc, processes| {
+                let Some(first_process) = processes.iter().next() else {
+                    unreachable!(
+                        "Should always have at least one process. Having 0 should lead to a \
+                         parsing error"
+                    );
+                };
+
+                acc.push(
+                    &first_process.task_config(),
+                    processes
+                        .iter()
+                        .map(|process| process.nominative_status.clone())
+                        .collect(),
                 );
-            };
 
-            list.push(
-                &first_process.task_config(),
-                processes
-                    .iter()
-                    .map(|process| process.nominative_status.clone())
-                    .collect(),
-            );
-
-            list
-        })
+                acc
+            },
+        )
     }
 
     pub async fn update_processes_task_data(&self, task_name: &str, new_config: &Arc<TaskConfig>) {

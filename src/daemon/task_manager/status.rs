@@ -1,7 +1,7 @@
 use std::{fmt::Display, sync::Arc};
 
 use crate::daemon::{
-    config::TaskConfig,
+    config::{ConfigFileLoadOutcome, TaskConfig},
     process_handler::{NominativeStatus, Status},
 };
 
@@ -9,12 +9,16 @@ use crate::daemon::{
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct TasksManagerStatus {
     pub(super) list: Vec<StatusList>,
+    pub config_file_load_outcome: ConfigFileLoadOutcome,
 }
 
 #[allow(dead_code)]
 impl TasksManagerStatus {
-    pub fn new() -> Self {
-        Self { list: Vec::new() }
+    pub fn new(config_file_load_outcome: ConfigFileLoadOutcome) -> Self {
+        Self {
+            list: Vec::new(),
+            config_file_load_outcome,
+        }
     }
 
     pub fn push(&mut self, task_config: &Arc<TaskConfig>, list: Vec<NominativeStatus>) {
@@ -235,7 +239,7 @@ mod tests {
         let content = create_tasks_yaml_content();
         let config =
             crate::daemon::config::Config::from_reader(std::io::Cursor::new(content)).unwrap();
-        let mut process_list = TasksManagerStatus::new();
+        let mut process_list = TasksManagerStatus::new(ConfigFileLoadOutcome::Loaded);
         process_list.push(config.tasks.get("nginx").unwrap(), list);
         process_list.push(config.tasks.get("postgres").unwrap(), list2);
         println!("{process_list}");
