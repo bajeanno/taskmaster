@@ -162,10 +162,10 @@ impl Routine {
         }
     }
 
-    jasync fn kill_subprocess(child: &mut Child, stop_signal: &Signal, stop_time: &u32) -> Status {
+    async fn kill_subprocess(child: &mut Child, stop_signal: &Signal, stop_time: &u32) -> Status {
         if let Some(pid) = child.id() {
             unsafe { kill(-(pid as i32), *stop_signal as i32) };
-        }
+        };
 
         tokio::select! {
             status = child.wait() => {
