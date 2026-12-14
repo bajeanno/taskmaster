@@ -49,8 +49,7 @@ pub async fn start_server(
 #[rpc_genie::service]
 mod service {
     use crate::daemon::{
-        ConfigFileLoadOutcome, LoadType, ServerCommandError, TasksManagerHandle,
-        TasksManagerStatus,
+        ConfigFileLoadOutcome, LoadType, ServerCommandError, TasksManagerHandle, TasksManagerStatus,
     };
     use std::sync::Arc;
 

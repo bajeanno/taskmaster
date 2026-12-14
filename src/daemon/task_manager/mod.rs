@@ -49,11 +49,23 @@ pub enum TaskManagerCommand {
         LoadType,
         oneshot::Sender<crate::daemon::ConfigFileLoadOutcome>,
     ),
-    Starttask { task_name: String },
-    Restarttask { task_name: String },
-    Stoptask { task_name: String },
-    SubscribeTotaskEvents { task_name: String, client: Client },
-    UnsubscribeTotaskEvents { task_name: String, client: Client },
+    Starttask {
+        task_name: String,
+    },
+    Restarttask {
+        task_name: String,
+    },
+    Stoptask {
+        task_name: String,
+    },
+    SubscribeTotaskEvents {
+        task_name: String,
+        client: Client,
+    },
+    UnsubscribeTotaskEvents {
+        task_name: String,
+        client: Client,
+    },
     StopAllProcesses,
     RestoreConfigFile,
     Shutdown,
