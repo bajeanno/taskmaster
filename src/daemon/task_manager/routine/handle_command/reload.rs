@@ -168,11 +168,7 @@ mod tests {
 
     fn config(content: &str) -> Arc<crate::daemon::config::Config> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
-            ConfigState::Active {
-                config,
-                config_file_path: _,
-                ..
-            } => config,
+            ConfigState::Active { config, .. } => config,
             ConfigState::Uninitialized => panic!("config should be active"),
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,

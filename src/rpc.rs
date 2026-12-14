@@ -32,10 +32,11 @@ pub async fn connect_client() -> Result<ClientHandle, ConnectClientError> {
 }
 
 pub async fn start_server(
+    listener: UnixListener,
     tasks_manager_handle: Arc<TasksManagerHandle>,
 ) -> Result<ServerHandle, StartServerError> {
-    rpc_genie::unix_socket::start_server(
-        RPC_UNIX_SOCKET_PATH,
+    rpc_genie::server::start_server(
+        listener,
         MAX_FRAME_SIZE,
         Arc::new(service::Server {
             tasks_manager_handle,

@@ -51,7 +51,14 @@ pub struct Claim {
 
 impl Claim {
     pub fn is_claimed() -> Result<bool, ClaimError> {
-        Ok(Self::get_running_pid()?.is_some())
+        match Self::get_running_pid() {
+            Ok(Some(_)) => Ok(true),
+            Ok(None) => Ok(false),
+            Err(ClaimError::OpenFile(err)) if matches!(err.kind(), io::ErrorKind::NotFound) => {
+                Ok(false)
+            }
+            Err(err) => Err(err),
+        }
     }
 
     pub fn new(start_mode: StartMode) -> Result<Self, ClaimError> {
@@ -88,7 +95,7 @@ impl Claim {
     }
 
     fn get_running_pid() -> Result<Option<u32>, ClaimError> {
-        PidFileLock::open(PID_FILE)?.lock()?.read_pid()
+        PidFileLock::open_read_only(PID_FILE)?.lock()?.read_pid()
     }
 
     fn kill_running_instance(pid: c_int) -> Result<(), CheckInstanceAlive> {
