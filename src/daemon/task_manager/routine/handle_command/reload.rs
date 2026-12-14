@@ -121,9 +121,9 @@ mod tests {
     use signal::Signal;
 
     use crate::daemon::{
-        ConfigFileLoadOutcome,
+        ConfigFileLoadOutcome, TestDir,
         config::task::{AutoRestart, Command},
-        config_state::{ConfigState, DEFAULT_TASKS_FILE, ErrorParsingConfigFile},
+        config_state::{ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE, ErrorParsingConfigFile, LoadType},
         process_handler::{LogReceiver, Status, StatusReceiver},
         task_manager::{process_registry::ProcessRegistry, routine::Routine},
     };
@@ -697,6 +697,57 @@ mod tests {
             Status::Running,
             "restarted process must be running"
         );
+
+        routine.processes.stop_and_join_all_processes().await;
+    }
+
+    #[tokio::test]
+    async fn reload_from_load_error_state_starts_tasks() {
+        let tmp = TestDir::new("reload_from_load_error_state");
+        let bad_path = tmp.write("bad.yaml", "not: [valid");
+        let good_path = tmp.write(
+            "good.yaml",
+            r#"tasks:
+  app:
+    cmd: "sleep 30"
+    auto-start: true"#,
+        );
+
+        let load_error_state = ConfigStateBuilder::new()
+            .load_type(LoadType::TempConfig(bad_path))
+            .load()
+            .unwrap();
+        assert_matches!(load_error_state, ConfigState::LoadError { .. });
+
+        let (routine_stopped_sender, _routine_stopped_receiver) = oneshot::channel();
+        let (status_sender, _status_receiver) = mpsc::unbounded_channel();
+        let (log_sender, _log_receiver) = mpsc::unbounded_channel();
+        let (_command_sender, command_receiver) = mpsc::unbounded_channel();
+
+        let mut routine = Routine {
+            processes: ProcessRegistry::new(),
+            config_state: load_error_state,
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            command_receiver,
+            log_sender,
+            status_sender,
+            routine_stopped_sender,
+        };
+
+        let outcome = routine
+            .reload_config(LoadType::TempConfig(good_path))
+            .await
+            .unwrap();
+        assert_eq!(outcome, ConfigFileLoadOutcome::Loaded);
+        assert_matches!(routine.config_state, ConfigState::Active { .. });
+
+        {
+            let processes = routine.processes.as_inner().lock().await;
+            let app = processes
+                .get("app")
+                .expect("task should be started after reload from LoadError state");
+            assert!(app.iter().all(|p| p.is_running()));
+        }
 
         routine.processes.stop_and_join_all_processes().await;
     }
