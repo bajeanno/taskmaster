@@ -3,7 +3,7 @@ use crate::{
         CommandContext,
         handle_command::{Error, ParseError, ShellAction},
     },
-    daemon::{ConfigFileLoadOutcome, ReloadType, TasksManagerStatus},
+    daemon::{ConfigFileLoadOutcome, LoadType, TasksManagerStatus},
     rpc::ServerStubMock,
 };
 
@@ -59,7 +59,7 @@ async fn status() {
 async fn reload_default() {
     let mock = ServerStubMock::new(|expectation_setter| {
         expectation_setter
-            .reload(ReloadType::UseDefault)
+            .reload(LoadType::UseDefault)
             .call()
             .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
@@ -87,7 +87,7 @@ async fn reload_default() {
 async fn reload_current() {
     let mock = ServerStubMock::new(|expectation_setter| {
         expectation_setter
-            .reload(ReloadType::UseCurrent)
+            .reload(LoadType::UseCurrent)
             .call()
             .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
@@ -117,7 +117,7 @@ async fn reload_new_default() {
 
     let mock = ServerStubMock::new(|expectation_setter| {
         expectation_setter
-            .reload(ReloadType::NewDefault(new_default_path.to_owned()))
+            .reload(LoadType::NewDefault(new_default_path.to_owned()))
             .call()
             .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });
@@ -157,7 +157,7 @@ async fn reload_with_tmp_config() {
 
     let mock = ServerStubMock::new(|expectation_setter| {
         expectation_setter
-            .reload(ReloadType::TempConfig(file_path.to_owned()))
+            .reload(LoadType::TempConfig(file_path.to_owned()))
             .call()
             .returns(Ok(ConfigFileLoadOutcome::Loaded));
     });

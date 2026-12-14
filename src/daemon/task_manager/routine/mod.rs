@@ -7,7 +7,7 @@ use super::{
 use crate::daemon::{
     CommandReceiver,
     config::TaskConfig,
-    config_state::ConfigState,
+    config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
 use std::collections::HashMap;
@@ -82,9 +82,19 @@ impl Routine {
     }
 
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
-        if let ConfigState::Active(active_config) = &self.config_state {
-            self.start_tasks(&Arc::clone(&active_config.config).tasks)
-                .await;
+        match &self.config_state {
+            ConfigState::Active(ActiveConfig { config, .. }) => {
+                self.start_tasks(&Arc::clone(config).tasks).await
+            }
+            ConfigState::LoadError(ErrorParsingConfigFile {
+                error,
+                config_file_path,
+            }) => {
+                logging::warning!(
+                    "Failed to load the configuration file at {config_file_path},\
+                     no task will be started until a successful reload: {error}"
+                );
+            }
         }
 
         let logs_handle = tokio::spawn(Self::listen_for_logs(log_receiver, self.clients.clone()));

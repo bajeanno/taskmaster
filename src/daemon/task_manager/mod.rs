@@ -11,7 +11,7 @@ mod tests;
 
 use crate::daemon::{
     config::ParseError,
-    config_state::{ErrorParsingConfigFile, InitFileError, ReloadType, RestoreConfigFileError},
+    config_state::{ErrorParsingConfigFile, InitFileError, LoadType, RestoreConfigFileError},
 };
 use routine::Client;
 use tokio::sync::oneshot;
@@ -46,7 +46,7 @@ pub enum ServerCommandError {
 pub enum TaskManagerCommand {
     ListProcesses(oneshot::Sender<TasksManagerStatus>),
     Reload(
-        ReloadType,
+        LoadType,
         oneshot::Sender<crate::daemon::ConfigFileLoadOutcome>,
     ),
     Starttask {

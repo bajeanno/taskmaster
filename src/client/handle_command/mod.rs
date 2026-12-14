@@ -7,7 +7,7 @@ use rpc_genie::SendSingleRequest as _;
 
 use crate::{
     client::CommandContext,
-    daemon::{ConfigFileLoadOutcome, ReloadType, ServerCommandError},
+    daemon::{ConfigFileLoadOutcome, LoadType, ServerCommandError},
     rpc::ServerStub,
 };
 
@@ -60,19 +60,19 @@ pub async fn handle_command(
         /// Reload config file
         "reload" => sub_commands! {
             /// Reload config file from the default config file
-            "--default" => handle_reload_command(client, ReloadType::UseDefault).await?,
+            "--default" => handle_reload_command(client, LoadType::UseDefault).await?,
 
             /// Reload config file from the current config file
-            "--current" => handle_reload_command(client, ReloadType::UseCurrent).await?,
+            "--current" => handle_reload_command(client, LoadType::UseCurrent).await?,
 
             /// Reload config file at config_file_path and set it as the new default
             "--new-default", config_file_path => {
-                handle_reload_command(client, ReloadType::NewDefault(config_file_path)).await?
+                handle_reload_command(client, LoadType::NewDefault(config_file_path)).await?
             },
 
             /// Reload config file at config_file_path
             config_file_path => {
-                handle_reload_command(client, ReloadType::TempConfig(config_file_path)).await?
+                handle_reload_command(client, LoadType::TempConfig(config_file_path)).await?
             },
         },
 
@@ -121,7 +121,7 @@ async fn handle_status_command(client: &impl ServerStub) -> Result<(), Error> {
 
 async fn handle_reload_command(
     client: &impl ServerStub,
-    reload_type: ReloadType,
+    reload_type: LoadType,
 ) -> Result<(), Error> {
     match client.reload(reload_type).call().await?? {
         ConfigFileLoadOutcome::Loaded => println!("reload"),
