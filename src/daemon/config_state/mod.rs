@@ -1,27 +1,49 @@
-use ron::ser::PrettyConfig;
+mod init_file;
+use init_file::InitFile;
+pub use init_file::InitFileError;
+
+#[cfg(test)]
+mod tests;
+
+use logging::info;
 
 use crate::daemon::config::{ConfigFileLoadOutcome, ParseError};
 use crate::daemon::{config::Config, config_state::ConfigState::Active};
 use serializable_error::SerializableError;
-use std::fs::File;
 use std::{fs::OpenOptions, sync::Arc};
 
 const INIT_FILE: &str = "/etc/taskmaster.d/taskmaster.ron";
 pub const DEFAULT_TASKS_FILE: &str = "/etc/taskmaster.d/taskmaster.yaml";
 
-#[cfg(test)]
-mod tests;
+pub struct ConfigStateBuilder {
+    load_type: Option<LoadType>,
+}
 
-#[allow(dead_code)]
-#[derive(Debug, Default)]
+impl ConfigStateBuilder {
+    pub fn new() -> Self {
+        Self { load_type: None }
+    }
+
+    pub fn load_type(mut self, load_type: LoadType) -> Self {
+        self.load_type = Some(load_type);
+        self
+    }
+
+    pub fn load(self) -> Result<ConfigState, InitFileError> {
+        ConfigState::load_config(ConfigState::resolve_config_file_path(
+            None,
+            self.load_type.unwrap_or(LoadType::UseDefault),
+        )?)
+    }
+}
+
+#[derive(Debug)]
 pub enum ConfigState {
     Active {
         config: Arc<Config>,
         config_file_path: String,
         config_file_load_outcome: ConfigFileLoadOutcome,
     },
-    #[default]
-    Uninitialized,
     LoadError(ErrorParsingConfigFile),
 }
 
@@ -34,10 +56,9 @@ pub struct ErrorParsingConfigFile {
     pub config_file_path: String,
 }
 
-// TODO remove allow dead code
-#[allow(dead_code)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub enum ReloadType {
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+pub enum LoadType {
+    #[default]
     UseDefault,
     UseCurrent,
     NewDefault(String),
@@ -62,84 +83,6 @@ pub enum RestoreConfigFileError {
     BadConfig,
 }
 
-// InitFile is the struct that is serialized to ron (Rust Object Notation)
-// and written to <INIT_FILE>
-#[derive(Debug, serde::Deserialize, serde::Serialize, Clone)]
-struct InitFile {
-    default_config_file_path: String,
-}
-
-impl Default for InitFile {
-    fn default() -> Self {
-        Self {
-            default_config_file_path: DEFAULT_TASKS_FILE.to_string(),
-        }
-    }
-}
-
-impl InitFile {
-    fn new() -> Self {
-        Self::default()
-    }
-
-    fn flush(self) -> Result<Self, InitFileError> {
-        let file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .write(true)
-            .open(INIT_FILE)
-            .map_err(|err| InitFileError::Open {
-                io_error: SerializableError::new(err),
-            })?;
-
-        ron::Options::default()
-            .to_io_writer_pretty(file, &self, PrettyConfig::new().struct_names(true))
-            .expect("error serializing InitFile struct, see toml docs on Serialization failure");
-        Ok(self)
-    }
-
-    fn fetch() -> Result<Self, InitFileError> {
-        let file = match OpenOptions::new()
-            .read(true)
-            .open(INIT_FILE)
-            .map_err(|err| InitFileError::Open {
-                io_error: SerializableError::new(err),
-            }) {
-            Ok(file) => file,
-            Err(_) => {
-                Self::flush(Self::new())?;
-                return Ok(Self::new());
-            }
-        };
-        ron::de::from_reader::<File, InitFile>(file).map_err(|err| InitFileError::Parse {
-            ron_spanned_error: SerializableError::new(err),
-        })
-    }
-}
-
-impl From<String> for InitFile {
-    fn from(value: String) -> Self {
-        Self {
-            default_config_file_path: value,
-        }
-    }
-}
-
-#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(PartialEq, Eq))]
-pub enum InitFileError {
-    #[error("Failed to parse taskmaster init file at {INIT_FILE}")]
-    Parse {
-        #[source]
-        ron_spanned_error: SerializableError,
-    },
-    #[error("Failed to open taskmaster init file at {INIT_FILE}")]
-    Open {
-        #[source]
-        io_error: SerializableError,
-    },
-}
-
 impl ConfigState {
     #[cfg(test)]
     pub fn from_content(content: String, file_path: String) -> Self {
@@ -154,15 +97,14 @@ impl ConfigState {
     }
 
     pub fn from_default_config_file() -> Result<Self, InitFileError> {
-        Self::from_config_file(ReloadType::UseDefault)
+        Self::from_config_file(LoadType::UseDefault)
     }
 
-    pub fn from_config_file(reload_command: ReloadType) -> Result<Self, InitFileError> {
-        Self::default().load_config(reload_command)
+    pub fn from_config_file(reload_command: LoadType) -> Result<Self, InitFileError> {
+        ConfigStateBuilder::new().load_type(reload_command).load()
     }
 
-    pub fn load_config(&self, reload_command: ReloadType) -> Result<Self, InitFileError> {
-        let config_file_path = self.get_file_path_to_use(reload_command)?;
+    fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
         match Config::from_file_path(&config_file_path) {
             Ok((config, config_file_load_outcome)) => Ok(Self::Active {
                 config: Arc::new(config),
@@ -176,23 +118,44 @@ impl ConfigState {
         }
     }
 
-    fn get_file_path_to_use(&self, reload_command: ReloadType) -> Result<String, InitFileError> {
+    pub fn reload_config(&self, reload_command: LoadType) -> Result<Self, InitFileError> {
+        let config_file_path = Self::resolve_config_file_path(Some(self), reload_command)?;
+        Self::load_config(config_file_path)
+    }
+
+    fn resolve_config_file_path(
+        current_state: Option<&ConfigState>,
+        reload_command: LoadType,
+    ) -> Result<String, InitFileError> {
         Ok(match reload_command {
-            ReloadType::UseDefault => InitFile::fetch()?.default_config_file_path,
-            ReloadType::UseCurrent => match self {
-                Active {
-                    config_file_path, ..
-                } => config_file_path.clone(),
-                ConfigState::Uninitialized => InitFile::fetch()?.default_config_file_path,
-                ConfigState::LoadError(ErrorParsingConfigFile {
-                    config_file_path, ..
-                }) => config_file_path.clone(),
-            },
-            ReloadType::NewDefault(path) => {
+            LoadType::UseDefault => {
+                let path = InitFile::fetch()?.default_config_file_path;
+                info!("Loading the default config file at {path}");
+                path
+            }
+            LoadType::UseCurrent => {
+                let path = match current_state {
+                    Some(Active {
+                        config_file_path, ..
+                    }) => config_file_path.clone(),
+                    Some(ConfigState::LoadError(ErrorParsingConfigFile {
+                        config_file_path,
+                        ..
+                    })) => config_file_path.clone(),
+                    None => InitFile::fetch()?.default_config_file_path,
+                };
+                info!("Loading current config file at {path}");
+                path
+            }
+            LoadType::NewDefault(path) => {
+                info!("Changing default config file path to {path}");
                 InitFile::from(path.clone()).flush()?;
                 path
             }
-            ReloadType::TempConfig(path) => path,
+            LoadType::TempConfig(path) => {
+                info!("Loading temporary configuration at {path}");
+                path
+            }
         })
     }
 
@@ -218,16 +181,10 @@ impl ConfigState {
                         serde_yaml_error: SerializableError::new(err),
                     })?;
             }
-            ConfigState::Uninitialized | ConfigState::LoadError { .. } => {
+            ConfigState::LoadError { .. } => {
                 return Err(RestoreConfigFileError::BadConfig);
             }
         }
         Ok(())
-    }
-
-    pub fn take(&mut self) -> Self {
-        let mut tmp = Self::default();
-        std::mem::swap(&mut tmp, self);
-        tmp
     }
 }

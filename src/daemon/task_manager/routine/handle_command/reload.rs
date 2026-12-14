@@ -5,34 +5,37 @@ use crate::daemon::{
     ConfigFileLoadOutcome,
     config::{Config, task::TaskConfigDiff},
     config_state::{
-        ConfigState::{self, Active, LoadError, Uninitialized},
-        ErrorParsingConfigFile, ReloadType,
+        ConfigState::{self, Active, LoadError},
+        ErrorParsingConfigFile, LoadType,
     },
 };
 
 impl Routine {
     pub async fn reload_config(
         &mut self,
-        reload_command: ReloadType,
+        reload_command: LoadType,
     ) -> Result<ConfigFileLoadOutcome, ServerCommandError> {
-        match self.config_state.load_config(reload_command)? {
+        logging::info!("Reloading configuration");
+        match self.config_state.reload_config(reload_command)? {
             Active {
                 config: new_config,
                 config_file_path: current_config_file,
                 config_file_load_outcome,
             } => {
-                let current_config_state = self.config_state.take();
-                self.config_state = Active {
-                    config: Arc::clone(&new_config),
-                    config_file_path: current_config_file,
-                    config_file_load_outcome,
-                };
+                let current_config_state = std::mem::replace(
+                    &mut self.config_state,
+                    Active {
+                        config: Arc::clone(&new_config),
+                        config_file_path: current_config_file,
+                        config_file_load_outcome,
+                    },
+                );
                 match current_config_state {
                     Active {
                         config: current_config,
                         ..
                     } => self.update_processes(&current_config, &new_config).await,
-                    Uninitialized | LoadError(_) => self.start_tasks(&new_config.tasks).await,
+                    LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
                 Ok(config_file_load_outcome)
             }
@@ -40,13 +43,15 @@ impl Routine {
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
-            }) => Err(ServerCommandError::FailedToLoadNewConfig {
-                source: error,
-                config_file_path,
-            }),
-
-            ConfigState::Uninitialized => {
-                unreachable!("ConfigState::from_config_file cannot return Uninitialized")
+            }) => {
+                logging::warning!(
+                    "Failed to load new configuration from {config_file_path},\
+                    keeping the current configuration running: {error}"
+                );
+                Err(ServerCommandError::FailedToLoadNewConfig {
+                    source: error,
+                    config_file_path,
+                })
             }
         }
     }
@@ -116,9 +121,11 @@ mod tests {
     use signal::Signal;
 
     use crate::daemon::{
-        ConfigFileLoadOutcome,
+        ConfigFileLoadOutcome, TestDir,
         config::task::{AutoRestart, Command},
-        config_state::{ConfigState, DEFAULT_TASKS_FILE, ErrorParsingConfigFile},
+        config_state::{
+            ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE, ErrorParsingConfigFile, LoadType,
+        },
         process_handler::{LogReceiver, Status, StatusReceiver},
         task_manager::{process_registry::ProcessRegistry, routine::Routine},
     };
@@ -169,7 +176,6 @@ mod tests {
     fn config(content: &str) -> Arc<crate::daemon::config::Config> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
             ConfigState::Active { config, .. } => config,
-            ConfigState::Uninitialized => panic!("config should be active"),
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
@@ -693,6 +699,57 @@ mod tests {
             Status::Running,
             "restarted process must be running"
         );
+
+        routine.processes.stop_and_join_all_processes().await;
+    }
+
+    #[tokio::test]
+    async fn reload_from_load_error_state_starts_tasks() {
+        let tmp = TestDir::new("reload_from_load_error_state");
+        let bad_path = tmp.write("bad.yaml", "not: [valid");
+        let good_path = tmp.write(
+            "good.yaml",
+            r#"tasks:
+  app:
+    cmd: "sleep 30"
+    auto-start: true"#,
+        );
+
+        let load_error_state = ConfigStateBuilder::new()
+            .load_type(LoadType::TempConfig(bad_path))
+            .load()
+            .unwrap();
+        assert_matches!(load_error_state, ConfigState::LoadError { .. });
+
+        let (routine_stopped_sender, _routine_stopped_receiver) = oneshot::channel();
+        let (status_sender, _status_receiver) = mpsc::unbounded_channel();
+        let (log_sender, _log_receiver) = mpsc::unbounded_channel();
+        let (_command_sender, command_receiver) = mpsc::unbounded_channel();
+
+        let mut routine = Routine {
+            processes: ProcessRegistry::new(),
+            config_state: load_error_state,
+            clients: Arc::new(Mutex::new(HashMap::new())),
+            command_receiver,
+            log_sender,
+            status_sender,
+            routine_stopped_sender,
+        };
+
+        let outcome = routine
+            .reload_config(LoadType::TempConfig(good_path))
+            .await
+            .unwrap();
+        assert_eq!(outcome, ConfigFileLoadOutcome::Loaded);
+        assert_matches!(routine.config_state, ConfigState::Active { .. });
+
+        {
+            let processes = routine.processes.as_inner().lock().await;
+            let app = processes
+                .get("app")
+                .expect("task should be started after reload from LoadError state");
+            assert!(app.iter().all(|p| p.is_running()));
+        }
 
         routine.processes.stop_and_join_all_processes().await;
     }

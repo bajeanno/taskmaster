@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::routine::Routine;
 use crate::daemon::{
-    config_state::{ConfigState, ReloadType},
+    config_state::{ConfigState, LoadType},
     test_utils::TestDir,
 };
 use tokio::time::sleep;
@@ -217,10 +217,7 @@ async fn task_manager_reload_minus_1_proc() {
     file.write_all(new_content.as_bytes())
         .expect("failed to write new taskmaster config file");
     handle.status().await.unwrap();
-    handle
-        .reload(ReloadType::TempConfig(new_file))
-        .await
-        .unwrap();
+    handle.reload(LoadType::TempConfig(new_file)).await.unwrap();
     handle.status().await.unwrap();
     handle.shutdown().await.unwrap();
     join_handle.await.unwrap();
@@ -244,10 +241,7 @@ async fn task_manager_reload_plus_1_proc() {
     file.write_all(new_content.as_bytes())
         .expect("failed to write new taskmaster config file");
     handle.status().await.unwrap();
-    handle
-        .reload(ReloadType::TempConfig(new_file))
-        .await
-        .unwrap();
+    handle.reload(LoadType::TempConfig(new_file)).await.unwrap();
     handle.status().await.unwrap();
     handle.shutdown().await.unwrap();
     join_handle.await.unwrap();
@@ -287,10 +281,7 @@ async fn task_manager_reload_keeps_unchanged_task() {
     file.write_all(new_content.as_bytes())
         .expect("failed to write new taskmaster config file");
 
-    handle
-        .reload(ReloadType::TempConfig(new_file))
-        .await
-        .unwrap();
+    handle.reload(LoadType::TempConfig(new_file)).await.unwrap();
 
     let processes = handle.status().await.unwrap();
 

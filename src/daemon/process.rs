@@ -6,6 +6,7 @@ use std::{
     },
 };
 
+use logging::info;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::daemon::{
@@ -95,6 +96,7 @@ impl Process {
         if self.handle.is_some() {
             return;
         }
+        info!("Starting process {}", self.process_id);
 
         let mut status_sender = StatusSender::new(status_sender.clone(), self.process_id.clone());
         status_sender.send_new_status_to_task_manager(Status::RoutineStarting);
@@ -126,6 +128,7 @@ impl Process {
     /// Stops a routine by sending a kill command.
     pub async fn stop_and_join_if_running(&mut self) {
         if let Some(handle) = self.handle.take() {
+            info!("Stopping process {}", self.process_id);
             handle.stop_and_join().await
         }
     }
