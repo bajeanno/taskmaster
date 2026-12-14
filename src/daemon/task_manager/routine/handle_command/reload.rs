@@ -123,7 +123,9 @@ mod tests {
     use crate::daemon::{
         ConfigFileLoadOutcome, TestDir,
         config::task::{AutoRestart, Command},
-        config_state::{ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE, ErrorParsingConfigFile, LoadType},
+        config_state::{
+            ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE, ErrorParsingConfigFile, LoadType,
+        },
         process_handler::{LogReceiver, Status, StatusReceiver},
         task_manager::{process_registry::ProcessRegistry, routine::Routine},
     };
