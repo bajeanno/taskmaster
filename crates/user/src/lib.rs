@@ -128,7 +128,14 @@ pub fn check_user_exists(username: &str) -> Result<Option<User>, UserError> {
 #[cfg(target_os = "macos")]
 fn create_user_command_for_os(name: &str) -> Command {
     let mut command = Command::new("/usr/sbin/sysadminctl");
-    command.args(["-addUser", name, "-shell", "/usr/bin/false"]);
+    command.args([
+        "-addUser",
+        name,
+        "-shell",
+        "/usr/bin/false",
+        "-home",
+        "/var/empty",
+    ]);
     command
 }
 
