@@ -23,6 +23,7 @@ pub struct GroupRaw {
     pub gr_mem: *mut *mut c_char,
 }
 
+#[cfg(not(target_os = "macos"))]
 #[repr(C)]
 pub struct PasswdRaw {
     pub pw_name: *mut c_char,
@@ -32,6 +33,21 @@ pub struct PasswdRaw {
     pub pw_gecos: *mut c_char,
     pub pw_dir: *mut c_char,
     pub pw_shell: *mut c_char,
+}
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+pub struct PasswdRaw {
+    pub pw_name: *mut c_char,
+    pub pw_passwd: *mut c_char,
+    pub pw_uid: Uid,
+    pub pw_gid: Gid,
+    pub pw_change: std::os::raw::c_long,
+    pub pw_class: *mut c_char,
+    pub pw_gecos: *mut c_char,
+    pub pw_dir: *mut c_char,
+    pub pw_shell: *mut c_char,
+    pub pw_expire: std::os::raw::c_long,
 }
 
 #[link(name = "c")]
@@ -75,4 +91,5 @@ unsafe extern "C" {
         buffer_len: usize,
         result: *mut *mut PasswdRaw,
     ) -> c_int;
+
 }
