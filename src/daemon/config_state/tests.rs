@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::{assert_matches, io};
 
 use super::{
-    ConfigState, DEFAULT_TASKS_FILE, InitFile, InitFileError, LoadType, RestoreConfigFileError,
+    ActiveConfig, ConfigState, DEFAULT_TASKS_FILE, InitFile, InitFileError, LoadType,
+    RestoreConfigFileError,
 };
 
 const VALID_YAML: &str = r#"tasks:
@@ -17,7 +18,7 @@ const VALID_YAML: &str = r#"tasks:
 
 fn expect_active(state: &ConfigState) -> Arc<crate::daemon::config::Config> {
     match state {
-        ConfigState::Active { config, .. } => Arc::clone(config),
+        ConfigState::Active(active_config) => Arc::clone(&active_config.config),
         _ => panic!("expected Active config state"),
     }
 }
@@ -80,11 +81,11 @@ fn test_load_config_temp_config_returns_active_with_file_path() {
         .load()
         .unwrap();
     match state {
-        ConfigState::Active {
+        ConfigState::Active(ActiveConfig {
             config,
             config_file_path,
             config_file_load_outcome,
-        } => {
+        }) => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
             assert_eq!(
@@ -106,11 +107,11 @@ fn test_load_config_use_current_reloads_current_file() {
         .unwrap();
     let reloaded = active.reload_config(LoadType::UseCurrent).unwrap();
     match reloaded {
-        ConfigState::Active {
+        ConfigState::Active(ActiveConfig {
             config,
             config_file_path,
             config_file_load_outcome,
-        } => {
+        }) => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
             assert_eq!(
@@ -131,11 +132,11 @@ fn test_load_config_missing_file_creates_template() {
         .load()
         .unwrap();
     match state {
-        ConfigState::Active {
+        ConfigState::Active(ActiveConfig {
             config,
             config_file_path,
             config_file_load_outcome,
-        } => {
+        }) => {
             assert!(config.tasks.contains_key("template_task"));
             assert_eq!(config_file_path, missing_path);
             assert_eq!(
@@ -176,11 +177,11 @@ fn test_reload_config_from_load_error_uses_its_file_path() {
     std::fs::write(&tasks_path, VALID_YAML).unwrap();
     let reloaded = state.reload_config(LoadType::UseCurrent).unwrap();
     match reloaded {
-        ConfigState::Active {
+        ConfigState::Active(ActiveConfig {
             config,
             config_file_path,
             config_file_load_outcome,
-        } => {
+        }) => {
             assert!(config.tasks.contains_key("testprog"));
             assert_eq!(config_file_path, tasks_path);
             assert_eq!(config_file_load_outcome, ConfigFileLoadOutcome::Loaded);

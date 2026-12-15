@@ -5,7 +5,8 @@ use crate::daemon::{
     ConfigFileLoadOutcome,
     config::{Config, task::TaskConfigDiff},
     config_state::{
-        ConfigState::{self, Active, LoadError},
+        ActiveConfig,
+        ConfigState::{self},
         ErrorParsingConfigFile, LoadType,
     },
 };
@@ -17,25 +18,25 @@ impl Routine {
     ) -> Result<ConfigFileLoadOutcome, ServerCommandError> {
         logging::info!("Reloading configuration");
         match self.config_state.reload_config(reload_command)? {
-            Active {
+            ConfigState::Active(ActiveConfig {
                 config: new_config,
                 config_file_path: current_config_file,
                 config_file_load_outcome,
-            } => {
+            }) => {
                 let current_config_state = std::mem::replace(
                     &mut self.config_state,
-                    Active {
+                    ConfigState::Active(ActiveConfig {
                         config: Arc::clone(&new_config),
                         config_file_path: current_config_file,
                         config_file_load_outcome,
-                    },
+                    }),
                 );
                 match current_config_state {
-                    Active {
+                    ConfigState::Active(ActiveConfig {
                         config: current_config,
                         ..
-                    } => self.update_processes(&current_config, &new_config).await,
-                    LoadError(_) => self.start_tasks(&new_config.tasks).await,
+                    }) => self.update_processes(&current_config, &new_config).await,
+                    ConfigState::LoadError(_) => self.start_tasks(&new_config.tasks).await,
                 }
                 Ok(config_file_load_outcome)
             }
@@ -124,7 +125,8 @@ mod tests {
         ConfigFileLoadOutcome, TestDir,
         config::task::{AutoRestart, Command},
         config_state::{
-            ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE, ErrorParsingConfigFile, LoadType,
+            ActiveConfig, ConfigState, ConfigStateBuilder, DEFAULT_TASKS_FILE,
+            ErrorParsingConfigFile, LoadType,
         },
         process_handler::{LogReceiver, Status, StatusReceiver},
         task_manager::{process_registry::ProcessRegistry, routine::Routine},
@@ -175,7 +177,7 @@ mod tests {
 
     fn config(content: &str) -> Arc<crate::daemon::config::Config> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
-            ConfigState::Active { config, .. } => config,
+            ConfigState::Active(active_config) => active_config.config,
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
@@ -193,11 +195,11 @@ mod tests {
 
         let mut routine = Routine {
             processes: ProcessRegistry::new(),
-            config_state: ConfigState::Active {
+            config_state: ConfigState::Active(ActiveConfig {
                 config: Arc::clone(current_config),
                 config_file_path: DEFAULT_TASKS_FILE.to_string(),
                 config_file_load_outcome: ConfigFileLoadOutcome::Loaded,
-            },
+            }),
             clients: Arc::new(Mutex::new(HashMap::new())),
             command_receiver,
             log_sender,

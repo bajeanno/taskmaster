@@ -7,7 +7,7 @@ use super::{
 use crate::daemon::{
     CommandReceiver,
     config::TaskConfig,
-    config_state::{ConfigState, ErrorParsingConfigFile},
+    config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
 use std::collections::HashMap;
@@ -83,7 +83,9 @@ impl Routine {
 
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
         match &self.config_state {
-            ConfigState::Active { config, .. } => self.start_tasks(&Arc::clone(config).tasks).await,
+            ConfigState::Active(ActiveConfig { config, .. }) => {
+                self.start_tasks(&Arc::clone(config).tasks).await
+            }
             ConfigState::LoadError(ErrorParsingConfigFile {
                 error,
                 config_file_path,
@@ -170,7 +172,9 @@ mod tests {
 
     fn task_from_yaml(content: &str, task_name: &str) -> Arc<crate::daemon::config::TaskConfig> {
         match ConfigState::from_content(content.to_string(), "".to_string()) {
-            ConfigState::Active { config, .. } => config.tasks.get(task_name).unwrap().clone(),
+            ConfigState::Active(active_config) => {
+                active_config.config.tasks.get(task_name).unwrap().clone()
+            }
             _ => panic!("config should parse"),
         }
     }
