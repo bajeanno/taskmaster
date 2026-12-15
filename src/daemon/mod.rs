@@ -117,9 +117,8 @@ async fn run_daemon(
     let listener = unsafe { bind_listener(taskmaster_uid, taskmaster_gid).await }?;
 
     // de-escalate only in release: debug builds and tests run as non-root
-    if !cfg!(debug_assertions) {
-        unsafe { user::switch_user("taskmaster", None) }?;
-    }
+    #[cfg(not(debug_assertions))]
+    unsafe { user::switch_user("taskmaster", Some(taskmaster_gid)) }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
