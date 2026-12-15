@@ -17,6 +17,8 @@ pub enum UserError {
         error: std::io::Error,
         username: String,
     },
+    #[error("Failed to check if user `{username}` exists after creating it")]
+    UserCheckAfterCreate { username: String },
     #[error("Failed to create user `{username}` on the system")]
     UserCreate {
         #[source]
@@ -167,7 +169,9 @@ pub fn create_user(username: &str) -> Result<Uid, UserError> {
         });
     }
     Ok(check_user_exists(username)?
-        .expect("user has just been created and should be registered on the system")
+        .ok_or(UserError::UserCheckAfterCreate {
+            username: username.to_string(),
+        })?
         .uid)
 }
 
