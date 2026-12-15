@@ -72,7 +72,11 @@ unsafe extern "C" {
 
     pub fn setgid(gid: Gid) -> c_int;
 
+    #[cfg(not(target_os = "macos"))]
     pub fn setgroups(ngroups: size_t, grouplist: *const Gid) -> c_int;
+
+    #[cfg(target_os = "macos")]
+    pub fn setgroups(ngroups: c_int, grouplist: *const Gid) -> c_int;
 
     pub fn getgroups(gidsetsize: c_int, grouplist: *mut Gid) -> c_int;
 
