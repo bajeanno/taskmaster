@@ -8,12 +8,15 @@ pub use error::{CreatingDefaultConfigFileError, ParseError};
 use serde::de::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::ops::Deref;
+use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use user::UserError;
 #[cfg(not(debug_assertions))]
 use user::check_user_exists;
+
+use crate::daemon::config::error::PermissionError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConfigFileLoadOutcome {
@@ -153,6 +156,13 @@ impl Config {
             file: file_name.to_string(),
             io_error: SerializableError::new(err),
         })?;
+
+        file.set_permissions(Permissions::from_mode(0o660))
+            .map_err(|err| PermissionError {
+                error: err.to_string(),
+                kind: err.kind().to_string(),
+                file: file_name.to_owned(),
+            })?;
 
         Self::from_reader(file)
             .map(|config| {
