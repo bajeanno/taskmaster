@@ -162,6 +162,15 @@ impl ConfigState {
         })
     }
 
+    pub fn get_config_file_path(&self) -> String {
+        match self {
+            Active(active_config) => active_config.config_file_path.to_owned(),
+            ConfigState::LoadError(error_parsing_config_file) => {
+                error_parsing_config_file.config_file_path.to_owned()
+            }
+        }
+    }
+
     pub fn restore_config_file(&self) -> Result<(), RestoreConfigFileError> {
         match self {
             Active(active_config) => {

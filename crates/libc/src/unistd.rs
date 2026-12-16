@@ -95,5 +95,4 @@ unsafe extern "C" {
         buffer_len: usize,
         result: *mut *mut PasswdRaw,
     ) -> c_int;
-
 }
