@@ -301,7 +301,8 @@ impl Routine {
                 .process_group(0)
                 .pre_exec(move || {
                     #[cfg(not(debug_assertions))]
-                    user::switch(user.clone()).map_err(|err| Error::new(ErrorKind::Other, err.to_string()))?;
+                    user::switch(user.clone())
+                        .map_err(|err| Error::new(ErrorKind::Other, err.to_string()))?;
 
                     umask(config_umask);
                     std::env::set_current_dir(workdir.as_str())
