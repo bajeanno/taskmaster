@@ -303,7 +303,7 @@ impl Routine {
                     umask(config_umask);
 
                     #[cfg(not(debug_assertions))]
-                    user::switch(user.clone()).map_err(|_| Error::last_os_error())?;
+                    user::switch(user.clone()).map_err(|err| Error::new(ErrorKind::Other, err.to_string()))?;
 
                     std::env::set_current_dir(workdir.as_str())
                 })

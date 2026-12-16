@@ -415,7 +415,7 @@ pub unsafe fn switch(user: User) -> Result<(), UserError> {
         if libc::unistd::setuid(user.uid) != 0 {
             return Err(step("setuid")(io::Error::last_os_error()));
         }
-        if libc::unistd::getuid() == 0 || libc::unistd::geteuid() == 0 {
+        if (libc::unistd::getuid() == 0 || libc::unistd::geteuid() == 0) && user.uid != 0 {
             return Err(UserError::StillRoot);
         }
     }
