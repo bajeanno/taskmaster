@@ -66,6 +66,8 @@ pub unsafe fn run(
     taskmaster_gid: Gid,
 ) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
+    let _config_file_name = config_state.get_config_file_path();
+    
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
             DaemonizedOk::InsideDaemon(()) => {}
@@ -115,10 +117,6 @@ async fn run_daemon(
     futures.reserve_exact(3);
 
     let listener = unsafe { bind_listener(taskmaster_uid, taskmaster_gid).await }?;
-
-    // de-escalate only in release: debug builds and tests run as non-root
-    #[cfg(not(debug_assertions))]
-    unsafe { user::switch_user("taskmaster", Some(taskmaster_gid)) }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;

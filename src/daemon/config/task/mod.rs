@@ -53,6 +53,12 @@ pub struct TaskConfig {
     /// Needs restart of all the processes of the task on change
     pub cmd: Command,
 
+    /// The name of the user the task will be running as
+    ///
+    /// Needs restart of all the processes of the task on change
+    #[serde(default = "default::user")]
+    pub user: String,
+
     /// The number of processes the task will create
     ///
     /// Will shutdown or create new processes on change
@@ -198,6 +204,7 @@ impl TaskConfig {
                 exec: "echo".to_string(),
                 args: vec!["Hello World!".to_string()],
             },
+            user: "taskmaster".to_owned(),
             num_procs: 1,
             working_dir: default::work_dir(),
             auto_start: true,

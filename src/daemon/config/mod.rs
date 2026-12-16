@@ -11,12 +11,23 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::ops::Deref;
 use std::sync::Arc;
+use user::UserError;
+#[cfg(not(debug_assertions))]
+use user::check_user_exists;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConfigFileLoadOutcome {
     Loaded,
     DefaultConfigCreated,
     TemplateConfig,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("Failed to parse config file")]
+    Parsing(#[from] serde_yaml::Error),
+    #[error("Failed to check user exists")]
+    UserCheck(#[from] UserError),
 }
 
 #[derive(Debug, Clone)]
@@ -34,20 +45,24 @@ struct TmpConfig {
 }
 
 impl TmpConfig {
-    fn tasks(self) -> Result<HashMap<String, TaskConfig>, serde_yaml::Error> {
+    fn tasks(self) -> Result<HashMap<String, TaskConfig>, ConfigError> {
         self.tasks
             .into_iter()
             .map(|(name, mut task)| {
                 if name.contains(|c: char| c.is_ascii_digit()) {
-                    return Err(serde_yaml::Error::custom(format!(
+                    Err(serde_yaml::Error::custom(format!(
                         "task name '{name}' contains illegal characters (numerical value)",
-                    )));
+                    )))?;
                 }
                 if name.starts_with("-") {
-                    return Err(serde_yaml::Error::custom(format!(
+                    Err(serde_yaml::Error::custom(format!(
                         "task name '{name}' may not start with '-'"
-                    )));
+                    )))?;
                 }
+                #[cfg(not(debug_assertions))]
+                check_user_exists(&task.user)?.ok_or(UserError::UserNotFound {
+                    username: task.user.to_owned(),
+                })?;
 
                 *task.name_mut() = name.clone();
                 Ok((name, task))
@@ -97,7 +112,7 @@ impl Config {
         Ok(())
     }
 
-    pub fn from_reader(file: impl std::io::Read) -> Result<Config, serde_yaml::Error> {
+    pub fn from_reader(file: impl std::io::Read) -> Result<Config, ConfigError> {
         let tmp_config: TmpConfig = serde_yaml::from_reader(file)?;
         let config = Self {
             tasks: tmp_config

@@ -21,6 +21,17 @@ use tokio::{
     sync::mpsc,
     time::{Duration, sleep},
 };
+use user::UserError;
+#[cfg(not(debug_assertions))]
+use user::{check_user_exists, create_user, switch_user};
+
+#[derive(Debug, thiserror::Error)]
+pub enum SpawnError {
+    #[error("Failed to spawn child")]
+    ChildSpawn(#[from] Error),
+    #[error("Failed to de-escalate child process")]
+    Deescalation(#[from] UserError),
+}
 
 pub struct Routine {
     status_sender: StatusSender,
@@ -103,17 +114,20 @@ impl Routine {
                     .send_new_status_to_task_manager(Status::Starting);
                 self.handle_running_child(child).await
             }
-            Err(err) => match err.kind() {
-                NotFound => Status::ImpossibleToStartProcess {
-                    error: err.to_string(),
-                    error_kind: err.kind().to_string(),
-                    cmd: self.config.cmd.to_string(),
+            Err(err) => match err {
+                SpawnError::ChildSpawn(err) => match err.kind() {
+                    NotFound => Status::ImpossibleToStartProcess {
+                        error: err.to_string(),
+                        error_kind: err.kind().to_string(),
+                        cmd: self.config.cmd.to_string(),
+                    },
+                    _ => Status::FailedToStartProcess {
+                        error: err.to_string(),
+                        error_kind: err.kind().to_string(),
+                        cmd: self.config.cmd.to_string(),
+                    },
                 },
-                _ => Status::FailedToStartProcess {
-                    error: err.to_string(),
-                    error_kind: err.kind().to_string(),
-                    cmd: self.config.cmd.to_string(),
-                },
+                SpawnError::Deescalation(user_error) => Status::FailedToDeescalate { user_error },
             },
         }
     }
@@ -270,15 +284,29 @@ impl Routine {
     }
 
     /// Spawns the child and upgrades the start_attempts counter
-    fn child_spawn(&mut self) -> Result<Child, Error> {
+    fn child_spawn(&mut self) -> Result<Child, SpawnError> {
         self.start_attempts += 1;
         let config_umask = *self.config.umask();
         let workdir = self.config.working_dir().clone();
+        #[cfg(not(debug_assertions))]
+        let user = match user::check_user_exists(&self.config.user)? {
+            Some(user) => user,
+            None => {
+                return Err(SpawnError::Deescalation(UserError::UserNotFound {
+                    username: self.config.user.to_owned(),
+                }));
+            }
+        };
+
         let child = unsafe {
             self.command
                 .process_group(0)
                 .pre_exec(move || {
                     umask(config_umask);
+                    #[cfg(not(debug_assertions))]
+                    user::switch_user(user.uid, user.gid)
+                        .inspect_err(|err| logging::log(err, logging::LogLevel::Error))
+                        .unwrap();
                     std::env::set_current_dir(workdir.as_str())
                 })
                 .stdout(Stdio::piped())

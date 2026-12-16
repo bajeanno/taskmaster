@@ -5,6 +5,7 @@ use std::{
 };
 
 use tokio::sync::mpsc::UnboundedSender;
+use user::UserError;
 
 use crate::daemon::process::ProcessId;
 
@@ -37,6 +38,9 @@ pub enum Status {
         error: String,
         error_kind: String,
         cmd: String,
+    },
+    FailedToDeescalate {
+        user_error: UserError,
     },
     ImpossibleToStartProcess {
         error: String,
@@ -71,6 +75,7 @@ impl Display for Status {
             Status::ImpossibleToStartProcess { error, .. } => {
                 write!(f, "Cannot start process (not retrying): {}", error)
             }
+            Status::FailedToDeescalate { user_error } => write!(f, "{user_error}"),
             Status::ErrorDuringStartup(exit_status) => {
                 write!(f, "Exited during startup with exit code {}", exit_status)
             }

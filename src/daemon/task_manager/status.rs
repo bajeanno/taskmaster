@@ -70,6 +70,7 @@ impl StatusList {
         let mut running_count = 0;
         let mut failed_to_start_count = 0;
         let mut impossible_to_start_count = 0;
+        let mut failed_to_deescalate_count = 0;
         let mut startup_error_count = 0;
         let mut exited_count = 0;
         let mut not_restarting_count = 0;
@@ -81,6 +82,7 @@ impl StatusList {
             Status::Running => running_count += 1,
             Status::FailedToStartProcess { .. } => failed_to_start_count += 1,
             Status::ImpossibleToStartProcess { .. } => impossible_to_start_count += 1,
+            Status::FailedToDeescalate { .. } => failed_to_deescalate_count += 1,
             Status::ErrorDuringStartup(_) => startup_error_count += 1,
             Status::Exited(_) => exited_count += 1,
             Status::NotRestarting { instance_id: _ } => not_restarting_count += 1,
@@ -96,6 +98,11 @@ impl StatusList {
             statuses,
             "Impossible to start process",
             impossible_to_start_count,
+        );
+        statuses = append_status(
+            statuses,
+            "Failed to de-escalate",
+            failed_to_deescalate_count,
         );
         statuses = append_status(statuses, "Startup error", startup_error_count);
         statuses = append_status(statuses, "Exited", exited_count);

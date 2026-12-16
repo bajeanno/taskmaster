@@ -1159,6 +1159,8 @@ name = "user"
 version = "0.1.0"
 dependencies = [
  "libc 0.1.0",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
