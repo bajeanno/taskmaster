@@ -163,7 +163,7 @@ fn get_taskmaster_user_id() -> Result<Uid, Error> {
     let user_name = "taskmaster";
     Ok(match user::check_user_exists(user_name)? {
         Some(user) => user.uid,
-        None => user::create_user(user_name)?,
+        None => user::create_user(user_name)?.uid,
     })
 }
 

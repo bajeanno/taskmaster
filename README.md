@@ -17,16 +17,22 @@ Taskmaster uses Unix facilities including Unix domain sockets, process signals, 
 
 ### Required permissions
 
-On each start, the daemon checks for or creates a `taskmaster` group on the system and uses it to own the Unix socket.
+On each start, a release build of the daemon checks for or creates a `taskmaster` system group and a `taskmaster` system user (`useradd` on Linux, `sysadminctl -addUser` on macOS) and uses them to own the Unix socket. Debug builds skip this and keep the current uid and gid.
 
 This, together with writing the PID file, requires the daemon to be started as root. It also means only users who are members of the `taskmaster` group on your system can interact with Taskmaster, as we believe it may become a powerful part of the system.
 
-The Unix socket is created with mode `0o660` (read/write for the owner and the `taskmaster` group, no access for anyone else): the daemon sets a restrictive umask around the `bind()` call so the socket is created with those permissions, then sets its group to `taskmaster`.
+The Unix socket is created with mode `0o660` (read/write for the owner and the `taskmaster` group, no access for anyone else): the daemon sets a restrictive umask around the `bind()` call so the socket is created with those permissions, then sets its owner to the `taskmaster` user and its group to the `taskmaster` group (in debug builds the owner is left unchanged).
 
 | Action            | Permission needed                             |
 | ----------------- | --------------------------------------------- |
 | start the daemon  | `root` or `sudo` (uid 0)                      |
 | use the CLI/shell | `root`, `sudo`, or part of `taskmaster` group |
+
+### Privilege de-escalation
+
+The daemon itself keeps running as root, but every task process is de-escalated to the user configured for that task before `exec`: the supplementary group list is dropped to the user's group, then `setgid`, then `setuid`, and the child verifies it is no longer root. If de-escalation fails, the process is not started and is reported with the `Failed to de-escalate` status.
+
+In release builds, the `user` configured for each task must exist on the system when the configuration is loaded, otherwise the configuration is rejected. Debug builds skip all user checks and run task processes as the current user.
 
 ## Build and run
 
@@ -64,6 +70,7 @@ The configuration file is YAML with a top-level `tasks` mapping. Each task key i
 tasks:
   web:
     cmd: "./server --port 8080"
+    user: taskmaster
     num-procs: 2
     working-dir: /srv/web
     auto-start: true
@@ -86,6 +93,7 @@ tasks:
 
 | Field                  | Default     | Meaning                                                                                                                  |
 | ---------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `user`                 | `taskmaster` | System user the task's processes run as. Must exist on the system at config load (release builds only); changing it restarts all processes of the task. |
 | `umask`                | `0o022`     | File creation mask; provide an explicit octal value such as `"0o027"`.                                                   |
 | `num-procs`            | `1`         | Number of processes to maintain; must be greater than zero.                                                              |
 | `working-dir`          | `/`         | Working directory for spawned processes.                                                                                 |
