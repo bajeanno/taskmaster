@@ -108,6 +108,12 @@ impl ConfigState {
     }
 
     fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
+        #[cfg(not(debug_assertions))]
+        chown(
+            config_state.get_config_file_path(),
+            taskmaster_uid,
+            Some(taskmaster_gid),
+        );
         match Config::from_file_path(&config_file_path) {
             Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
                 config: Arc::new(config),
@@ -160,15 +166,6 @@ impl ConfigState {
                 path
             }
         })
-    }
-
-    pub fn get_config_file_path(&self) -> String {
-        match self {
-            Active(active_config) => active_config.config_file_path.to_owned(),
-            ConfigState::LoadError(error_parsing_config_file) => {
-                error_parsing_config_file.config_file_path.to_owned()
-            }
-        }
     }
 
     pub fn restore_config_file(&self) -> Result<(), RestoreConfigFileError> {
