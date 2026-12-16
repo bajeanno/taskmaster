@@ -182,6 +182,7 @@ impl TaskConfig {
             || self.working_dir() != other.working_dir()
             || self.stdout() != other.stdout()
             || self.stderr() != other.stderr()
+            || self.user() != other.user()
         {
             return TaskConfigDiff::NeedRestart;
         }
