@@ -66,8 +66,14 @@ pub unsafe fn run(
     taskmaster_gid: Gid,
 ) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
-    let _config_file_name = config_state.get_config_file_path();
-    
+
+    #[cfg(not(debug_assertions))]
+    chown(
+        config_state.get_config_file_path(),
+        taskmaster_uid,
+        Some(taskmaster_gid),
+    );
+
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
             DaemonizedOk::InsideDaemon(()) => {}
