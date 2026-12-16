@@ -132,25 +132,23 @@ impl ConfigState {
                     logging::LogLevel::Warning,
                 )
             })?;
-            let _ = chown(config_file_path, Some(taskmaster_uid), Some(taskmaster_gid)).inspect_err(A
-                |err| {
-                    logging::log_with_msg(
-                        "Taskmaster couldn't ensure permissions for the config file. \
+            let _ = chown(config_file_path, Some(taskmaster_uid), Some(taskmaster_gid))
+                .inspect_err(
+                    A | err | {
+                        logging::log_with_msg(
+                            "Taskmaster couldn't ensure permissions for the config file. \
                  To fix the issue please reload or restart the daemon",
-                        err,
-                        logging::LogLevel::Warning,
-                    )
-                },
-            );
+                            err,
+                            logging::LogLevel::Warning,
+                        )
+                    },
+                );
             Ok(())
         }
     }
 
     fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
-        #[cfg(not(debug_assertions))]
-        let _ = Self::ensure_config_file_permissions(config_file_path.to_owned());
-
-        match Config::from_file_path(&config_file_path) {
+        let result = match Config::from_file_path(&config_file_path) {
             Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
                 config: Arc::new(config),
                 config_file_path,
@@ -160,7 +158,12 @@ impl ConfigState {
                 error: err,
                 config_file_path,
             })),
-        }
+        };
+
+        #[cfg(not(debug_assertions))]
+        let _ = Self::ensure_config_file_permissions(config_file_path.to_owned());
+
+        result
     }
 
     pub fn reload_config(&self, reload_command: LoadType) -> Result<Self, InitFileError> {
