@@ -22,8 +22,6 @@ use tokio::{
     time::{Duration, sleep},
 };
 use user::UserError;
-#[cfg(not(debug_assertions))]
-use user::{check_user_exists, create_user, switch_user};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SpawnError {
@@ -303,10 +301,10 @@ impl Routine {
                 .process_group(0)
                 .pre_exec(move || {
                     umask(config_umask);
+
                     #[cfg(not(debug_assertions))]
-                    user::switch_user(user.uid, user.gid)
-                        .inspect_err(|err| logging::log(err, logging::LogLevel::Error))
-                        .unwrap();
+                    user::switch(user.clone()).map_err(|_| Error::last_os_error())?;
+
                     std::env::set_current_dir(workdir.as_str())
                 })
                 .stdout(Stdio::piped())

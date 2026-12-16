@@ -61,14 +61,33 @@ pub enum CreatingUserError {
 // (the ErrorKind and static lifetime of the original values are lost).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum UserErrorRepr {
-    UserCheck { error: String, username: String },
-    UserCheckAfterCreate { username: String },
-    UserCreate { error: CreatingUserErrorRepr, username: String },
-    UserNotFound { username: String },
-    SwitchUser { error: String, username: String, step: String },
+    UserCheck {
+        error: String,
+        username: String,
+    },
+    UserCheckAfterCreate {
+        username: String,
+    },
+    UserCreate {
+        error: CreatingUserErrorRepr,
+        username: String,
+    },
+    UserNotFound {
+        username: String,
+    },
+    SwitchUser {
+        error: String,
+        username: String,
+        step: String,
+    },
     StillRoot,
-    CurrentUserCheck { error: String, uid: Uid },
-    CurrentUserNotFound { uid: Uid },
+    CurrentUserCheck {
+        error: String,
+        uid: Uid,
+    },
+    CurrentUserNotFound {
+        uid: Uid,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -366,37 +385,33 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
     )
 }
 
-/// De-escalates the process privileges to the given user and group: drops
-/// supplementary groups to just `gid`, then sets the group id to `gid`, then
-/// the user id, and finally verifies the process is no longer root.
+/// De-escalates the process privileges to the given user: drops supplementary
+/// groups to just the user's gid, then sets the group id, then the user id, and
+/// finally verifies the process is no longer root.
 ///
-/// When called with `custom_gid` set to `None`, the function only adds the
-/// user's default (login) gid: the supplementary group list is reduced to
-/// that gid and the process group id is set to it.
+/// The `user` is trusted as given: no lookup is performed, so the caller must
+/// pass a `User` resolved from the system (e.g. via [`check_user_exists`]). An
+/// invalid `user` (stale or forged uid/gid) is not rejected here — its uid/gid
+/// are passed to the syscalls as-is, so `setgroups`, `setgid` or `setuid` can
+/// fail (e.g. with `EPERM`) depending on the values provided.
 ///
 /// # Safety
 /// Only call while the process is still root and it is safe to change the
 /// process-global credentials.
-pub unsafe fn switch_user(username: &str, custom_gid: Option<Gid>) -> Result<(), UserError> {
-    let user = check_user_exists(username)?.ok_or_else(|| UserError::UserNotFound {
-        username: username.to_owned(),
-    })?;
-
+pub unsafe fn switch(user: User) -> Result<(), UserError> {
     let step = |name: &'static str| {
         move |err: std::io::Error| UserError::SwitchUser {
             error: err,
-            username: username.to_owned(),
+            username: user.name.to_owned(),
             step: name.to_string(),
         }
     };
 
-    let gid = custom_gid.map_or(user.gid, |custom_gid| custom_gid);
-
     unsafe {
-        if libc::unistd::setgroups(1, &gid) != 0 {
+        if libc::unistd::setgroups(1, &user.gid) != 0 {
             return Err(step("setgroups")(io::Error::last_os_error()));
         }
-        if libc::unistd::setgid(gid) != 0 {
+        if libc::unistd::setgid(user.gid) != 0 {
             return Err(step("setgid")(io::Error::last_os_error()));
         }
         if libc::unistd::setuid(user.uid) != 0 {
@@ -471,24 +486,54 @@ mod tests {
     }
 
     #[test]
-    fn switch_user_nonexistent_user_fails_before_escalating() {
-        // must fail at the lookup step, before any credential-changing syscall,
-        // so it is safe to run as non-root
-        let result = unsafe { switch_user("user_name_that_should_not_be_used", None) };
+    fn switch_with_invalid_user_fails_at_first_syscall_when_not_root() {
+        if unsafe { libc::unistd::geteuid() } == 0 {
+            // as root an arbitrary uid/gid may be set successfully, so this
+            // assertion only holds for unprivileged callers
+            return;
+        }
+        let before_uid = unsafe { libc::unistd::getuid() };
+        let ghost = User {
+            name: "user_name_that_should_not_be_used".to_string(),
+            uid: 424242,
+            gid: 424242,
+        };
+        let result = unsafe { switch(ghost) };
         assert!(
-            matches!(result, Err(UserError::UserNotFound { .. })),
-            "expected UserNotFound, got {result:?}"
+            matches!(result, Err(UserError::SwitchUser { .. })),
+            "expected SwitchUser, got {result:?}"
         );
+        assert_eq!(unsafe { libc::unistd::getuid() }, before_uid);
+    }
+
+    #[test]
+    fn switch_fails_at_first_syscall_without_changing_credentials_when_not_root() {
+        if unsafe { libc::unistd::geteuid() } == 0 {
+            // as root this would really de-escalate the test process;
+            // covered by create_and_switch_user_roundtrip (ignored, needs root)
+            return;
+        }
+        let before_uid = unsafe { libc::unistd::getuid() };
+        let before_gid = unsafe { libc::unistd::getgid() };
+        let root = check_user_exists("root").unwrap().unwrap();
+        let result = unsafe { switch(root) };
+        match result {
+            Err(UserError::SwitchUser { step, .. }) => assert_eq!(step, "setgroups"),
+            other => panic!("expected SwitchUser at the setgroups step, got {other:?}"),
+        }
+        assert_eq!(unsafe { libc::unistd::getuid() }, before_uid);
+        assert_eq!(unsafe { libc::unistd::getgid() }, before_gid);
     }
 
     #[test]
     #[ignore = "requires root and switches the whole test process uid: run alone with `sudo cargo test -p user -- --ignored --test-threads=1`"]
     fn create_and_switch_user_roundtrip() {
         let username = "taskmaster_test_user";
-        if check_user_exists(username).unwrap().is_none() {
-            create_user(username).unwrap();
-        }
-        unsafe { switch_user(username, None) }.unwrap();
+        let user = match check_user_exists(username).unwrap() {
+            Some(user) => user,
+            None => create_user(username).unwrap(),
+        };
+        unsafe { switch(user) }.unwrap();
         assert_ne!(unsafe { libc::unistd::getuid() }, 0);
         assert_ne!(unsafe { libc::unistd::geteuid() }, 0);
     }
