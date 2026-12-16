@@ -378,11 +378,9 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
             username: username.to_owned(),
         });
     }
-    Ok(
-        check_user_exists(username)?.ok_or(UserError::UserCheckAfterCreate {
-            username: username.to_string(),
-        })?,
-    )
+    check_user_exists(username)?.ok_or(UserError::UserCheckAfterCreate {
+        username: username.to_string(),
+    })
 }
 
 /// De-escalates the process privileges to the given user: drops supplementary
