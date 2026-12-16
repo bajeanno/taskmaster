@@ -12,6 +12,12 @@ use crate::daemon::{config::Config, config_state::ConfigState::Active};
 use serializable_error::SerializableError;
 use std::{fs::OpenOptions, sync::Arc};
 
+#[cfg(not(debug_assertions))]
+use {
+    crate::{Error, get_taskmaster_group_id, get_taskmaster_user_id},
+    std::os::unix::fs::chown,
+};
+
 const INIT_FILE: &str = "/etc/taskmaster.d/taskmaster.ron";
 pub const DEFAULT_TASKS_FILE: &str = "/etc/taskmaster.d/taskmaster.yaml";
 
@@ -107,13 +113,43 @@ impl ConfigState {
         ConfigStateBuilder::new().load_type(reload_command).load()
     }
 
+    #[cfg(not(debug_assertions))]
+    fn ensure_config_file_permissions(config_file_path: String) -> Result<(), Error> {
+        {
+            let taskmaster_uid = get_taskmaster_user_id().inspect_err(|err| {
+                logging::log_with_msg(
+                    "Taskmaster couldn't ensure permissions for the config file. \
+                     To fix the issue please reload or restart the daemon",
+                    err,
+                    logging::LogLevel::Warning,
+                )
+            })?;
+            let taskmaster_gid = get_taskmaster_group_id().inspect_err(|err| {
+                logging::log_with_msg(
+                    "Taskmaster couldn't ensure permissions for the config file. \
+                     To fix the issue please reload or restart the daemon",
+                    err,
+                    logging::LogLevel::Warning,
+                )
+            })?;
+            let _ = chown(config_file_path, Some(taskmaster_uid), Some(taskmaster_gid)).inspect_err(A
+                |err| {
+                    logging::log_with_msg(
+                        "Taskmaster couldn't ensure permissions for the config file. \
+                 To fix the issue please reload or restart the daemon",
+                        err,
+                        logging::LogLevel::Warning,
+                    )
+                },
+            );
+            Ok(())
+        }
+    }
+
     fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
         #[cfg(not(debug_assertions))]
-        chown(
-            config_state.get_config_file_path(),
-            taskmaster_uid,
-            Some(taskmaster_gid),
-        );
+        let _ = Self::ensure_config_file_permissions(config_file_path.to_owned());
+
         match Config::from_file_path(&config_file_path) {
             Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
                 config: Arc::new(config),
