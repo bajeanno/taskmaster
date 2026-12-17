@@ -21,6 +21,9 @@ enum Error {
     #[cfg(not(debug_assertions))]
     #[error("Taskmaster daemon needs to be started as root (uid 0)")]
     NotRoot,
+    #[cfg(not(debug_assertions))]
+    #[error("Taskmaster failed to create setup directories")]
+    CreateDirs(#[source] std::io::Error),
     #[error("Taskmaster failed to set up system group")]
     GroupError(#[from] group::GroupError),
 
@@ -91,6 +94,10 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
         #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
         try_daemonized_outside!(check_root());
 
+        // not creating directories in debug mode as root isn't required
+        #[cfg(not(debug_assertions))]
+        try_daemonized_outside!(create_directories().map_err(Error::CreateDirs));
+
         let taskmaster_gid = {
             if cfg!(debug_assertions) {
                 unsafe { libc::unistd::getgid() }
@@ -121,6 +128,14 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
 fn check_root() -> Result<(), Error> {
     if unsafe { libc::unistd::getuid() } != 0 {
         Err(Error::NotRoot)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(debug_assertions))] // release profile only creates system directories
+fn create_directories() -> std::io::Result<()> {
+    for dir in ["/var/run/taskmaster.d", "/etc/taskmaster.d"] {
+        std::fs::create_dir_all(dir)?;
     }
     Ok(())
 }
