@@ -14,6 +14,11 @@ use rustyline::error::ReadlineError;
 use crate::daemon::{ClaimError, is_daemon_started};
 pub use crate::start_mode::StartMode;
 
+#[cfg(not(debug_assertions))]
+const ETC_DIR: &str = "/etc/taskmaster.d";
+#[cfg(not(debug_assertions))]
+const VAR_DIR: &str = "/var/run/taskmaster.d";
+
 #[derive(Debug, thiserror::Error)]
 enum Error {
     #[error("Failed to parse args")]
@@ -134,7 +139,7 @@ fn check_root() -> Result<(), Error> {
 
 #[cfg(not(debug_assertions))] // release profile only creates system directories
 fn create_directories() -> std::io::Result<()> {
-    for dir in ["/var/run/taskmaster.d", "/etc/taskmaster.d"] {
+    for dir in [VAR_DIR, ETC_DIR] {
         std::fs::create_dir_all(dir)?;
     }
     Ok(())
