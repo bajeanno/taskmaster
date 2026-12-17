@@ -72,6 +72,9 @@ impl Claim {
             if let Some(pid) = file.read_pid()? {
                 match start_mode {
                     StartMode::Force { .. } => {
+                        logging::warning!(
+                            "Force start: another instance is running (pid {pid}), killing it"
+                        );
                         Self::kill_running_instance(pid as c_int)?;
                         let _ = std::fs::remove_file(RPC_UNIX_SOCKET_PATH);
                     }
@@ -86,6 +89,7 @@ impl Claim {
             Ok(())
         })?;
 
+        logging::info!("Claimed pid file at {pid_file_path}");
         Ok(Self { file: pid_file })
     }
 

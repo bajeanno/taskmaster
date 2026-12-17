@@ -79,6 +79,10 @@ impl Routine {
             let should_try_restart = match self.should_try_restart(&status).await {
                 ShouldRestart::True => true,
                 ShouldRestart::WaitThenRestart => {
+                    logging::info!(
+                        "Process {} failed to start, retrying in 500ms",
+                        self.process_id
+                    );
                     sleep(Duration::from_millis(500)).await;
                     true
                 }
@@ -93,6 +97,7 @@ impl Routine {
                     });
                 break;
             }
+            logging::info!("Restarting process {}", self.process_id);
         }
     }
 
@@ -140,6 +145,7 @@ impl Routine {
 
                 new_config = self.reload_event_receiver.recv() => {
                     self.config = new_config.expect("reload_event_receiver channel closed");
+                    logging::info!("Process {} received reloaded configuration", self.process_id);
                     None
                 }
 
@@ -164,6 +170,7 @@ impl Routine {
 
     async fn kill_subprocess(child: &mut Child, stop_signal: &Signal, stop_time: &u32) -> Status {
         if let Some(pid) = child.id() {
+            logging::info!("Sending {stop_signal} to process group of pid {pid}");
             unsafe { kill(-(pid as i32), *stop_signal as i32) };
         };
 
@@ -175,6 +182,10 @@ impl Routine {
                 // sending SIGKILL signal to force a process to stop
                 // SIGKILL cannot be caught by the subprocess and constitutes a way to force processes to stop
                 if let Some(pid) = child.id() {
+                    logging::warning!(
+                        "Process pid {pid} did not stop within {stop_time}s after {stop_signal}, \
+                         sending SIGKILL"
+                    );
                     unsafe { kill(-(pid as i32), Signal::SIGKILL as i32) };
                 }
                 Status::Exited(child.wait().await.expect("error waiting for child after sending SIGTERM"))
@@ -355,7 +366,7 @@ async fn listen_and_log<R: AsyncBufRead + Unpin>(
                     .await;
             }
             Err(err) => {
-                eprintln!("Taskmaster error: {id}: Error encountered while reading stderr: {err}");
+                logging::error!("{id}: Error encountered while reading process output: {err}");
                 break;
             }
         }

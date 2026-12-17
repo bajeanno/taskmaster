@@ -75,12 +75,14 @@ pub unsafe fn run(start_mode: StartMode, taskmaster_gid: Gid) -> Daemonized<(), 
         Ok(claim) => claim,
         Err(err) => return Daemonized::InsideDaemon(Err(err.into())),
     };
+    logging::info!("Taskmaster daemon started (pid {})", std::process::id());
 
     let result = tokio::runtime::Runtime::new()
         .expect("Failed to init tokio runtime")
         .block_on(run_daemon(config_state, taskmaster_gid));
 
     pid_file_claim.release_claim();
+    logging::info!("Taskmaster daemon stopped");
 
     Daemonized::InsideDaemon(result)
 }
@@ -166,6 +168,7 @@ async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Erro
         Error::SocketChown(err)
     })?;
 
+    logging::info!("Listening for RPC connections on {RPC_UNIX_SOCKET_PATH}");
     Ok(listener)
 }
 

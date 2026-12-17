@@ -63,10 +63,7 @@ impl Log {
         log_sender
             .send(self)
             .inspect_err(|_| {
-                eprintln!(
-                    "Taskmaster error: {}: Log receiver was dropped",
-                    process_name
-                )
+                logging::error!("{process_name}: Log receiver was dropped");
             })
             .unwrap()
     }

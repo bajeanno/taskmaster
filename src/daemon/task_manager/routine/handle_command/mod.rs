@@ -76,6 +76,7 @@ impl Routine {
             TaskManagerCommand::StopAllProcesses => {
                 self.get_active_config_file()?;
 
+                logging::info!("Stopping all processes");
                 self.processes.stop_and_join_all_processes().await;
             }
 
@@ -86,6 +87,7 @@ impl Routine {
             }
 
             TaskManagerCommand::Shutdown => {
+                logging::info!("Shutdown received, stopping all processes");
                 self.processes.stop_and_join_all_processes().await;
                 return Ok(ShouldStopEventLoop::True);
             }
