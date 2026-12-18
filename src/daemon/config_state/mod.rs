@@ -147,7 +147,7 @@ impl ConfigState {
 
     fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
         #[cfg(not(debug_assertions))]
-        let file_path = config_file_path.to_owned();
+        let file_path = config_file_path.clone();
 
         let result = match Config::from_file_path(&config_file_path) {
             Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
@@ -162,7 +162,7 @@ impl ConfigState {
         };
 
         #[cfg(not(debug_assertions))]
-        let _ = Self::ensure_config_file_permissions(file_path.to_owned());
+        let _ = Self::ensure_config_file_permissions(file_path);
 
         result
     }
