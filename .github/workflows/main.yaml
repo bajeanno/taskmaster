@@ -84,8 +84,9 @@ jobs:
             cargo build --release
             
             sudo ./target/release/taskmaster -f help
-            ./target/release/taskmaster shutdown
 
+            # ensure taskmaster group is set to user 'runner'
+            sg taskmaster -c './target/release/taskmaster shutdown'
   format:
     runs-on: ubuntu-latest
     steps:
