@@ -103,7 +103,7 @@ impl ProcessRegistry {
         self.0.lock().await.values().fold(
             TasksManagerStatus::new(config_file_load_outcome),
             |mut acc, processes| {
-                let Some(first_process) = processes.iter().next() else {
+                let Some(first_process) = processes.first() else {
                     unreachable!(
                         "Should always have at least one process. Having 0 should lead to a \
                          parsing error"
@@ -121,6 +121,12 @@ impl ProcessRegistry {
                 acc
             },
         )
+    }
+
+    pub async fn get(&self, key: &str) -> Option<Arc<TaskConfig>> {
+        Some(Arc::clone(
+            &self.0.lock().await.get(key)?.first()?.task_config(),
+        ))
     }
 
     pub async fn update_processes_task_data(&self, task_name: &str, new_config: &Arc<TaskConfig>) {
