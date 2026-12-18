@@ -81,7 +81,7 @@ jobs:
             sudo groupadd taskmaster
             sudo usermod -aG taskmaster runner
 
-            cargo build --release -- -f help
+            cargo build --release
             sudo ./target/release/taskmaster -f help
             ./target/release/taskmaster shutdown
 
