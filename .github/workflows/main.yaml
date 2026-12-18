@@ -78,7 +78,7 @@ jobs:
             sudo mkdir -p /etc/taskmaster.d
             sudo chown runner /etc/taskmaster.d
 
-            sudo groupadd test_group
+            sudo groupadd taskmaster
             sudo usermod -aG taskmaster runner
 
             sudo cargo run --release -- -f help
