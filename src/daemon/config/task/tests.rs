@@ -67,7 +67,7 @@ impl TestTaskBuilder {
             stdout: Arc::new(OutputFile::None),
             stderr: Arc::new(OutputFile::None),
             env: HashMap::new(),
-            ntfy_url: None
+            ntfy_url: None,
         })
     }
 

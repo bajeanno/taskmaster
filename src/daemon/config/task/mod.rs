@@ -157,7 +157,7 @@ pub struct TaskConfig {
     env: HashMap<String, String>,
 
     /// The url to push notifications to
-    /// 
+    ///
     /// Activates HTTP/POST notifications to an endpoint in the format of ntfy.sh
     ///
     /// Defaults to `None`
