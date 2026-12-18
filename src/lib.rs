@@ -8,7 +8,6 @@ use std::{process::ExitCode, thread::sleep, time::Duration};
 use daemonize::{Daemonized, DaemonizedOk, try_daemonized, try_daemonized_outside};
 use libc::sys::types::Uid;
 
-#[cfg(not(debug_assertions))]
 use {
     group::{Group, create_group},
     libc::sys::types::Gid,
@@ -24,7 +23,6 @@ pub use crate::start_mode::StartMode;
 enum Error {
     #[error("Failed to parse args")]
     FailedToParseArgs(#[from] start_mode::Error),
-    #[cfg(not(debug_assertions))]
     #[error("Taskmaster daemon needs to be started as root (uid 0)")]
     NotRoot,
     #[error("Taskmaster failed to set up system group")]
@@ -96,12 +94,9 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
             return Daemonized::OutsideDaemon(Ok(()));
         }
 
-        #[cfg(debug_assertions)]
-        let (taskmaster_uid, taskmaster_gid) =
-            (Option::<Uid>::None, unsafe { libc::unistd::getgid() });
-        #[cfg(not(debug_assertions))]
-        // not checking root in tests (would require sudo and hide unwanted permission errors)
-        let (taskmaster_uid, taskmaster_gid) = {
+        let (taskmaster_uid, taskmaster_gid) = if cfg!(debug_assertions) {
+            (Option::<Uid>::None, unsafe { libc::unistd::getgid() })
+        } else {
             try_daemonized_outside!(check_root());
             let uid = try_daemonized_outside!(get_taskmaster_user_id());
             let gid = try_daemonized_outside!(get_taskmaster_group_id());
@@ -126,7 +121,6 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
     Daemonized::OutsideDaemon(client::run(maybe_rl, args))
 }
 
-#[cfg(not(debug_assertions))] // release profile only checks for root user
 fn check_root() -> Result<(), Error> {
     if unsafe { libc::unistd::getuid() } != 0 {
         Err(Error::NotRoot)?;
@@ -134,7 +128,6 @@ fn check_root() -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(not(debug_assertions))]
 fn get_taskmaster_user_id() -> Result<Uid, Error> {
     let user_name = "taskmaster";
     Ok(match user::check_user_exists(user_name)? {
@@ -143,7 +136,6 @@ fn get_taskmaster_user_id() -> Result<Uid, Error> {
     })
 }
 
-#[cfg(not(debug_assertions))]
 fn get_taskmaster_group_id() -> Result<Gid, Error> {
     let group_name = "taskmaster";
     let gid = match Group::from_name(group_name)? {
