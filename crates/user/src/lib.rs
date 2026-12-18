@@ -2,6 +2,7 @@ use libc::{
     sys::types::{Gid, Uid},
     unistd::PasswdRaw,
 };
+use serializable_error::SerializableError;
 use std::{
     ffi::{CStr, CString},
     io,
@@ -9,13 +10,12 @@ use std::{
     vec,
 };
 
-#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
-#[serde(from = "UserErrorRepr", into = "UserErrorRepr")]
+#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize, PartialEq, Eq, Clone)]
 pub enum UserError {
     #[error("Failed to check if user `{username}` already exists")]
     UserCheck {
         #[source]
-        error: std::io::Error,
+        error: SerializableError,
         username: String,
     },
     #[error("Failed to check if user `{username}` exists after creating it")]
@@ -31,7 +31,7 @@ pub enum UserError {
     #[error("Failed to de-escalate privileges while switching to user `{username}`")]
     SwitchUser {
         #[source]
-        error: std::io::Error,
+        error: SerializableError,
         username: String,
         step: String,
     },
@@ -40,196 +40,19 @@ pub enum UserError {
     #[error("Failed to resolve the user the current process runs as (uid {uid})")]
     CurrentUserCheck {
         #[source]
-        error: std::io::Error,
+        error: SerializableError,
         uid: Uid,
     },
     #[error("No passwd entry found for the current user (uid {uid})")]
     CurrentUserNotFound { uid: Uid },
 }
 
-#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize)]
-#[serde(from = "CreatingUserErrorRepr", into = "CreatingUserErrorRepr")]
+#[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize, PartialEq, Eq, Clone)]
 pub enum CreatingUserError {
     #[error("Failed to spawn user creation command")]
-    CommandSpawn(#[source] std::io::Error),
+    CommandSpawn(#[source] SerializableError),
     #[error("User creation command failed with exit code {exit_code}")]
     CommandFailure { exit_code: i32 },
-}
-
-// Serializable shadow representations of the error enums: io::Error and &'static str
-// do not implement Serialize/Deserialize, so they are stored as strings
-// (the ErrorKind and static lifetime of the original values are lost).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-enum UserErrorRepr {
-    UserCheck {
-        error: String,
-        username: String,
-    },
-    UserCheckAfterCreate {
-        username: String,
-    },
-    UserCreate {
-        error: CreatingUserErrorRepr,
-        username: String,
-    },
-    UserNotFound {
-        username: String,
-    },
-    SwitchUser {
-        error: String,
-        username: String,
-        step: String,
-    },
-    StillRoot,
-    CurrentUserCheck {
-        error: String,
-        uid: Uid,
-    },
-    CurrentUserNotFound {
-        uid: Uid,
-    },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-enum CreatingUserErrorRepr {
-    CommandSpawn(String),
-    CommandFailure { exit_code: i32 },
-}
-
-// io::Error is neither Clone nor PartialEq, so Clone/PartialEq/Eq are implemented
-// manually through the string-based shadow representation.
-impl Clone for UserError {
-    fn clone(&self) -> Self {
-        UserError::from(UserErrorRepr::from(self))
-    }
-}
-
-impl PartialEq for UserError {
-    fn eq(&self, other: &Self) -> bool {
-        UserErrorRepr::from(self) == UserErrorRepr::from(other)
-    }
-}
-
-impl Eq for UserError {}
-
-impl From<&UserError> for UserErrorRepr {
-    fn from(err: &UserError) -> Self {
-        match err {
-            UserError::UserCheck { error, username } => Self::UserCheck {
-                error: error.to_string(),
-                username: username.clone(),
-            },
-            UserError::UserCheckAfterCreate { username } => Self::UserCheckAfterCreate {
-                username: username.clone(),
-            },
-            UserError::UserCreate { error, username } => Self::UserCreate {
-                error: CreatingUserErrorRepr::from(error),
-                username: username.clone(),
-            },
-            UserError::UserNotFound { username } => Self::UserNotFound {
-                username: username.clone(),
-            },
-            UserError::SwitchUser {
-                error,
-                username,
-                step,
-            } => Self::SwitchUser {
-                error: error.to_string(),
-                username: username.clone(),
-                step: step.clone(),
-            },
-            UserError::StillRoot => Self::StillRoot,
-            UserError::CurrentUserCheck { error, uid } => Self::CurrentUserCheck {
-                error: error.to_string(),
-                uid: *uid,
-            },
-            UserError::CurrentUserNotFound { uid } => Self::CurrentUserNotFound { uid: *uid },
-        }
-    }
-}
-
-impl From<UserError> for UserErrorRepr {
-    fn from(err: UserError) -> Self {
-        Self::from(&err)
-    }
-}
-
-impl From<UserErrorRepr> for UserError {
-    fn from(repr: UserErrorRepr) -> Self {
-        match repr {
-            UserErrorRepr::UserCheck { error, username } => Self::UserCheck {
-                error: io::Error::other(error),
-                username,
-            },
-            UserErrorRepr::UserCheckAfterCreate { username } => {
-                Self::UserCheckAfterCreate { username }
-            }
-            UserErrorRepr::UserCreate { error, username } => Self::UserCreate {
-                error: error.into(),
-                username,
-            },
-            UserErrorRepr::UserNotFound { username } => Self::UserNotFound { username },
-            UserErrorRepr::SwitchUser {
-                error,
-                username,
-                step,
-            } => Self::SwitchUser {
-                error: io::Error::other(error),
-                username,
-                step,
-            },
-            UserErrorRepr::StillRoot => Self::StillRoot,
-            UserErrorRepr::CurrentUserCheck { error, uid } => Self::CurrentUserCheck {
-                error: io::Error::other(error),
-                uid,
-            },
-            UserErrorRepr::CurrentUserNotFound { uid } => Self::CurrentUserNotFound { uid },
-        }
-    }
-}
-
-impl Clone for CreatingUserError {
-    fn clone(&self) -> Self {
-        CreatingUserError::from(CreatingUserErrorRepr::from(self))
-    }
-}
-
-impl PartialEq for CreatingUserError {
-    fn eq(&self, other: &Self) -> bool {
-        CreatingUserErrorRepr::from(self) == CreatingUserErrorRepr::from(other)
-    }
-}
-
-impl Eq for CreatingUserError {}
-
-impl From<&CreatingUserError> for CreatingUserErrorRepr {
-    fn from(err: &CreatingUserError) -> Self {
-        match err {
-            CreatingUserError::CommandSpawn(error) => Self::CommandSpawn(error.to_string()),
-            CreatingUserError::CommandFailure { exit_code } => Self::CommandFailure {
-                exit_code: *exit_code,
-            },
-        }
-    }
-}
-
-impl From<CreatingUserError> for CreatingUserErrorRepr {
-    fn from(err: CreatingUserError) -> Self {
-        Self::from(&err)
-    }
-}
-
-impl From<CreatingUserErrorRepr> for CreatingUserError {
-    fn from(repr: CreatingUserErrorRepr) -> Self {
-        match repr {
-            CreatingUserErrorRepr::CommandSpawn(error) => {
-                Self::CommandSpawn(io::Error::other(error))
-            }
-            CreatingUserErrorRepr::CommandFailure { exit_code } => {
-                Self::CommandFailure { exit_code }
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -315,7 +138,7 @@ pub fn check_user_exists(username: &str) -> Result<Option<User>, UserError> {
     if result_code != 0 {
         return Err(io::Error::from_raw_os_error(result_code)).map_err(|err| {
             UserError::UserCheck {
-                error: err,
+                error: SerializableError::new(err),
                 username: username.to_owned(),
             }
         });
@@ -361,12 +184,12 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
     let user_create = create_user_command_for_os(username)
         .spawn()
         .map_err(|err| UserError::UserCreate {
-            error: CreatingUserError::CommandSpawn(err),
+            error: CreatingUserError::CommandSpawn(SerializableError::new(err)),
             username: username.to_owned(),
         })?
         .wait()
         .map_err(|err| UserError::UserCreate {
-            error: CreatingUserError::CommandSpawn(err),
+            error: CreatingUserError::CommandSpawn(SerializableError::new(err)),
             username: username.to_owned(),
         })?;
     if !user_create.success() {
@@ -399,7 +222,7 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
 /// process-global credentials.
 pub unsafe fn switch(user: User) -> Result<(), UserError> {
     let generate_error = move |name: &str, err: std::io::Error| UserError::SwitchUser {
-        error: err,
+        error: SerializableError::new(err),
         username: user.name.to_owned(),
         step: name.to_string(),
     };
@@ -434,7 +257,7 @@ mod tests {
             },
             UserError::StillRoot,
             UserError::SwitchUser {
-                error: io::Error::other("setuid failed"),
+                error: SerializableError::new(io::Error::other("setuid failed")),
                 username: "taskmaster".to_string(),
                 step: "setuid".to_string(),
             },
