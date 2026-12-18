@@ -1,5 +1,6 @@
 mod handle_command;
 use handle_command::ShouldStopEventLoop;
+use reqwest::header;
 
 use super::{
     ServerCommandError, TaskManagerCommand, handle::Handle, process_registry::ProcessRegistry,
@@ -10,8 +11,8 @@ use crate::daemon::{
     config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
-use std::collections::HashMap;
 use std::sync::Arc;
+use std::{collections::HashMap, time::Duration};
 use tokio::{
     sync::{
         Mutex,
@@ -122,15 +123,85 @@ impl Routine {
         }
     }
 
+    async fn post_status(
+        processes: Arc<ProcessRegistry>,
+        map: HashMap<String, Vec<NominativeStatus>>,
+    ) {
+        for (key, vec) in map.iter() {
+            let mut message: String;
+            let Some(first) = vec.first() else {
+                return;
+            };
+
+            if vec.iter().all(|nstatus| nstatus.status == first.status) {
+                message = format!("{key}'s status changed to {}\n", first.status);
+            } else {
+                message = format!("{key}'s got some new status\n");
+            }
+            message += vec
+                .iter()
+                .fold(String::new(), |acc, nstatus| {
+                    acc + nstatus.to_string().as_str() + "\n"
+                })
+                .as_str();
+            if let Some(url) = processes
+                .get(key)
+                .await
+                .and_then(|process| process.ntfy_url().to_owned())
+            {
+                let _ = reqwest::Client::new()
+                    .post(url)
+                    .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                    .body(message)
+                    .send()
+                    .await
+                    .inspect_err(|err| {
+                        logging::log_with_msg(
+                            "POST request for notification failed",
+                            err,
+                            logging::LogLevel::Error,
+                        )
+                    });
+            }
+        }
+    }
+
     async fn listen_for_status(
         mut status_receiver: StatusReceiver,
         processes: Arc<ProcessRegistry>,
     ) {
+        const BUFFER_SIZE: usize = 20;
+
         while let Some(nominative_status) = status_receiver.recv().await {
-            logging::info!("{nominative_status}");
+            logging::info!("A process changed status {nominative_status}");
             processes
-                .store_status_and_join_task_if_terminated(nominative_status)
+                .store_status_and_join_task_if_terminated(nominative_status.clone())
                 .await;
+
+            let mut map: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
+            map.insert(
+                nominative_status.process_id.task_name.to_owned(),
+                vec![nominative_status],
+            );
+
+            for _ in 0..BUFFER_SIZE {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_millis(400)) => {
+                        Self::post_status(Arc::clone(&processes), map).await;
+                        break;
+                    }
+
+                    Some(status) = status_receiver.recv() => {
+                        logging::info!("A process changed status {}", status);
+                        processes
+                            .store_status_and_join_task_if_terminated(status.clone())
+                            .await;
+                        map.entry(status.process_id.task_name.to_owned())
+                            .and_modify(|value| value.push(status.clone()))
+                            .or_insert_with(|| vec!(status));
+                    }
+                };
+            }
         }
     }
 

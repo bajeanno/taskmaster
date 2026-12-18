@@ -155,6 +155,14 @@ pub struct TaskConfig {
     /// Defaults to `[]`
     #[serde(default)]
     env: HashMap<String, String>,
+
+    /// The url to push notifications to
+    ///
+    /// Activates HTTP/POST notifications to an endpoint in the format of ntfy.sh
+    ///
+    /// Defaults to `None`
+    #[serde(default)]
+    ntfy_url: Option<String>,
 }
 
 impl Display for TaskConfig {
@@ -212,6 +220,7 @@ impl TaskConfig {
             stderr: Arc::new(OutputFile::None),
             clear_env: false,
             env: HashMap::new(),
+            ntfy_url: None,
         }
     }
 }

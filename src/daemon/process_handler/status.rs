@@ -23,8 +23,7 @@ impl Display for NominativeStatus {
 }
 
 #[allow(dead_code)] //TODO: Remove that
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
-#[cfg_attr(test, derive(PartialEq, Eq))]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub enum Status {
     #[default]
     NotRunning,
