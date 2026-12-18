@@ -398,23 +398,21 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
 /// Only call while the process is still root and it is safe to change the
 /// process-global credentials.
 pub unsafe fn switch(user: User) -> Result<(), UserError> {
-    let step = |name: &'static str| {
-        move |err: std::io::Error| UserError::SwitchUser {
-            error: err,
-            username: user.name.to_owned(),
-            step: name.to_string(),
-        }
+    let generate_error = move |name: &str, err: std::io::Error| UserError::SwitchUser {
+        error: err,
+        username: user.name.to_owned(),
+        step: name.to_string(),
     };
 
     unsafe {
         if libc::unistd::setgroups(1, &user.gid) != 0 {
-            return Err(step("setgroups")(io::Error::last_os_error()));
+            return Err(generate_error("setgroups", io::Error::last_os_error()));
         }
         if libc::unistd::setgid(user.gid) != 0 {
-            return Err(step("setgid")(io::Error::last_os_error()));
+            return Err(generate_error("setgid", io::Error::last_os_error()));
         }
         if libc::unistd::setuid(user.uid) != 0 {
-            return Err(step("setuid")(io::Error::last_os_error()));
+            return Err(generate_error("setuid", io::Error::last_os_error()));
         }
         if (libc::unistd::getuid() == 0 || libc::unistd::geteuid() == 0) && user.uid != 0 {
             return Err(UserError::StillRoot);
