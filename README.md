@@ -32,7 +32,7 @@ The Unix socket is created with mode `0o660` (read/write for the owner and the `
 
 The daemon itself keeps running as root, but every task process is de-escalated to the user configured for that task before `exec`: the supplementary group list is dropped to the user's group, then `setgid`, then `setuid`, and the child verifies it is no longer root. If de-escalation fails, the process is not started and is reported with the `Failed to de-escalate` status.
 
-In release builds, the `user` configured for each task must exist on the system when the configuration is loaded, otherwise the configuration is rejected. Debug builds skip all user checks and run task processes as the current user.
+In release builds, the `user` configured for each task must exist on the system when the configuration is loaded, otherwise the configuration is rejected. Debug builds skip all user checks and run task processes as the current user (i.e. de-escalation DOES NOT occurs on debug builds).
 
 ## Build and run
 
