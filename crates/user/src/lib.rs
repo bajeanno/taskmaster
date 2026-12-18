@@ -349,6 +349,7 @@ fn create_user_command_for_os(name: &str) -> Command {
         "--system",
         "--no-create-home",
         "--shell",
+        "-N",
         "/usr/sbin/nologin",
         name,
     ]);
