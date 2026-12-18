@@ -19,7 +19,11 @@ pub enum UserError {
         username: String,
     },
     #[error("Failed to check if user `{username}` exists after creating it")]
-    UserCheckAfterCreate { username: String },
+    UserCheckAfterCreate {
+        #[source]
+        error: UserCheckAfterCreateError,
+        username: String,
+    },
     #[error("Failed to create user `{username}` on the system")]
     UserCreate {
         #[source]
@@ -45,6 +49,14 @@ pub enum UserError {
     },
     #[error("No passwd entry found for the current user (uid {uid})")]
     CurrentUserNotFound { uid: Uid },
+}
+
+#[derive(Debug, thiserror::Error, serde::Deserialize, serde::Serialize, PartialEq, Eq, Clone)]
+pub enum UserCheckAfterCreateError {
+    #[error("Failed to check is user existed")]
+    FailedToCheck(#[source] SerializableError),
+    #[error("User not found on system")]
+    NotFound,
 }
 
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize, PartialEq, Eq, Clone)]
@@ -202,9 +214,15 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
             username: username.to_owned(),
         });
     }
-    check_user_exists(username)?.ok_or(UserError::UserCheckAfterCreate {
-        username: username.to_string(),
-    })
+    check_user_exists(username)
+        .map_err(|err| UserError::UserCheckAfterCreate {
+            error: UserCheckAfterCreateError::FailedToCheck(SerializableError::new(err)),
+            username: username.to_string(),
+        })?
+        .ok_or(UserError::UserCheckAfterCreate {
+            error: UserCheckAfterCreateError::NotFound,
+            username: username.to_string(),
+        })
 }
 
 /// De-escalates the process privileges to the given user: drops supplementary
