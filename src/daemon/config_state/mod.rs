@@ -109,11 +109,18 @@ impl ConfigState {
 
     fn load_config(config_file_path: String) -> Result<Self, InitFileError> {
         match Config::from_file_path(&config_file_path) {
-            Ok((config, config_file_load_outcome)) => Ok(Self::Active(ActiveConfig {
-                config: Arc::new(config),
-                config_file_path,
-                config_file_load_outcome,
-            })),
+            Ok((config, config_file_load_outcome)) => {
+                if config_file_load_outcome == ConfigFileLoadOutcome::TemplateConfig {
+                    logging::warning!(
+                        "Config file at {config_file_path} contains the template config"
+                    );
+                }
+                Ok(Self::Active(ActiveConfig {
+                    config: Arc::new(config),
+                    config_file_path,
+                    config_file_load_outcome,
+                }))
+            }
             Err(err) => Ok(Self::LoadError(ErrorParsingConfigFile {
                 error: err,
                 config_file_path,
@@ -179,6 +186,10 @@ impl ConfigState {
                         serde_yaml_error: SerializableError::new(err),
                     }
                 })?;
+                info!(
+                    "Restored active config to {}",
+                    active_config.config_file_path
+                );
             }
             ConfigState::LoadError { .. } => {
                 return Err(RestoreConfigFileError::BadConfig);

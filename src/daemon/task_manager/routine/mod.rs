@@ -82,6 +82,7 @@ impl Routine {
     }
 
     async fn routine(mut self, status_receiver: StatusReceiver, log_receiver: LogReceiver) {
+        logging::info!("Task manager routine started");
         match &self.config_state {
             ConfigState::Active(ActiveConfig { config, .. }) => {
                 self.start_tasks(&Arc::clone(config).tasks).await
@@ -111,6 +112,7 @@ impl Routine {
             .await
             .expect("listen_for_status task panicked");
 
+        logging::info!("Task manager routine stopped");
         let _ = self.routine_stopped_sender.send(());
     }
 
@@ -145,12 +147,18 @@ impl Routine {
 
     async fn event_listener(&mut self) {
         while let Some((command, sender)) = self.command_receiver.recv().await {
+            let command_name = command.name();
+            logging::info!("Received command: {command_name}");
             let (should_stop_event_loop, result_to_send) = match self.handle_command(command).await
             {
                 Ok(ShouldStopEventLoop::True) => (true, Ok(())),
                 Ok(ShouldStopEventLoop::False) => (false, Ok(())),
                 Err(err) => (false, Err(err)),
             };
+
+            if let Err(err) = &result_to_send {
+                logging::warning!("Command '{command_name}' failed: {err}");
+            }
 
             sender
                 .send(result_to_send)

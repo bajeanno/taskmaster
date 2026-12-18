@@ -52,6 +52,7 @@ async fn connect_client() -> Result<ClientHandle, crate::Error> {
                 }
 
                 i += 1;
+                logging::info!("Daemon not accepting connections yet (attempt {i}/5): {err}");
                 sleep(Duration::from_millis(400)).await;
             }
         }

@@ -63,6 +63,7 @@ pub async fn handle_signals(
             return;
         }
     };
+    logging::info!("Signal handlers installed");
 
     loop {
         match tokio::task::spawn_blocking(|| unsafe { SignalChannel::recv() })
@@ -87,16 +88,18 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
     if let Ok(signal) = Signal::from_c_int(signum) {
         match signal {
             Signal::SIGHUP => {
+                logging::info!("Received SIGHUP, reloading configuration");
                 let _ = tasks_manager_handle.reload(LoadType::UseCurrent).await;
             }
 
             Signal::SIGINT | Signal::SIGTERM => {
+                logging::info!("Received {signal}, shutting down");
                 let _ = tasks_manager_handle.shutdown().await;
                 return true;
             }
 
             _ => {
-                eprintln!(
+                logging::warning!(
                     "Received signal {signum}, this signal is not meant to be handled by \
                     taskmaster, please open an issue with the signal name or a pull \
                     request with the solution to this issue"
@@ -104,7 +107,7 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
             }
         }
     } else {
-        eprintln!(
+        logging::warning!(
             "Received signal {signum} and didn't recognized it, taskmaster will ignore it. \
             Please open an issue with the signal name or a pull \
             request with the solution to this issue"
