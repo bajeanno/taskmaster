@@ -81,8 +81,9 @@ jobs:
             sudo groupadd taskmaster
             sudo usermod -aG taskmaster runner
 
-            sudo cargo run --release -- -f help
-            cargo run -r shutdown
+            cargo build --release -- -f help
+            sudo ./target/release/taskmaster -f help
+            ./target/release/taskmaster shutdown
 
   format:
     runs-on: ubuntu-latest
