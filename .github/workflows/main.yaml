@@ -78,10 +78,11 @@ jobs:
             sudo mkdir -p /etc/taskmaster.d
             sudo chown runner /etc/taskmaster.d
 
+            sudo groupadd test_group
             sudo usermod -aG taskmaster runner
 
             sudo cargo run --release -- -f help
-            cargo run -r -- shutdown
+            cargo run -r shutdown
 
   format:
     runs-on: ubuntu-latest
