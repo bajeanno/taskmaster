@@ -348,8 +348,8 @@ fn create_user_command_for_os(name: &str) -> Command {
     command.args([
         "--system",
         "--no-create-home",
+        "--no-user-group",
         "--shell",
-        "-N",
         "/usr/sbin/nologin",
         name,
     ]);
