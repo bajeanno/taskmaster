@@ -20,6 +20,20 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        
+  clippy-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --release --workspace --all-targets --all-features -- -D warnings
 
   tests:
     runs-on: ubuntu-latest
@@ -44,6 +58,30 @@ jobs:
             sudo usermod -aG test_group runner
 
             RUST_BACKTRACE=1 cargo test --all -- --no-capture
+            
+  tests-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        run: |
+            sudo mkdir -p /var/run/taskmaster.d
+            sudo chown runner /var/run/taskmaster.d
+
+            sudo mkdir -p /etc/taskmaster.d
+            sudo chown runner /etc/taskmaster.d
+
+            sudo usermod -aG taskmaster runner
+
+            sudo cargo run --release -- -f help
+            cargo run -r -- shutdown
 
   format:
     runs-on: ubuntu-latest
