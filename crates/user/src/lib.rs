@@ -424,8 +424,8 @@ pub unsafe fn switch(user: User) -> Result<(), UserError> {
 
 #[cfg(test)]
 mod tests {
-    use std::assert_matches;
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn user_error_serde_roundtrip() {
