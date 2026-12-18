@@ -424,7 +424,9 @@ pub unsafe fn switch(user: User) -> Result<(), UserError> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::assert_matches;
+
+use super::*;
 
     #[test]
     fn user_error_serde_roundtrip() {
@@ -497,8 +499,9 @@ mod tests {
             gid: 424242,
         };
         let result = unsafe { switch(ghost) };
-        assert!(
-            matches!(result, Err(UserError::SwitchUser { .. })),
+        assert_matches!(
+            result,
+            Err(UserError::SwitchUser { .. }),
             "expected SwitchUser, got {result:?}"
         );
         assert_eq!(unsafe { libc::unistd::getuid() }, before_uid);
