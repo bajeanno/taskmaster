@@ -63,6 +63,7 @@ impl TmpConfig {
                     )))?;
                 }
                 #[cfg(not(debug_assertions))]
+                // de-escalation parameter `user` will be ignores on non-release builds
                 check_user_exists(&task.user)?.ok_or(UserError::UserNotFound {
                     username: task.user.to_owned(),
                 })?;
