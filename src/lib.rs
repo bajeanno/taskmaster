@@ -14,6 +14,11 @@ use rustyline::error::ReadlineError;
 use crate::daemon::{ClaimError, is_daemon_started};
 pub use crate::start_mode::StartMode;
 
+#[cfg(not(debug_assertions))]
+const ETC_DIR: &str = "/etc/taskmaster.d";
+#[cfg(not(debug_assertions))]
+const VAR_DIR: &str = "/var/run/taskmaster.d";
+
 #[derive(Debug, thiserror::Error)]
 enum Error {
     #[error("Failed to parse args")]
@@ -21,6 +26,13 @@ enum Error {
     #[cfg(not(debug_assertions))]
     #[error("Taskmaster daemon needs to be started as root (uid 0)")]
     NotRoot,
+    #[cfg(not(debug_assertions))]
+    #[error("Taskmaster failed to create setup directory: {dir_name}")]
+    CreateDirs {
+        #[source]
+        error: std::io::Error,
+        dir_name: String,
+    },
     #[error("Taskmaster failed to set up system group")]
     GroupError(#[from] group::GroupError),
 
@@ -91,6 +103,10 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
         #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
         try_daemonized_outside!(check_root());
 
+        // not creating directories in debug mode as root isn't required
+        #[cfg(not(debug_assertions))]
+        try_daemonized_outside!(create_directories());
+
         let taskmaster_gid = {
             if cfg!(debug_assertions) {
                 unsafe { libc::unistd::getgid() }
@@ -121,6 +137,17 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
 fn check_root() -> Result<(), Error> {
     if unsafe { libc::unistd::getuid() } != 0 {
         Err(Error::NotRoot)?;
+    }
+    Ok(())
+}
+
+#[cfg(not(debug_assertions))] // release profile only creates system directories
+fn create_directories() -> Result<(), Error> {
+    for dir in [VAR_DIR, ETC_DIR] {
+        std::fs::create_dir_all(dir).map_err(|err| Error::CreateDirs {
+            error: err,
+            dir_name: dir.to_string(),
+        })?;
     }
     Ok(())
 }
