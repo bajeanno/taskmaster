@@ -70,3 +70,20 @@ pub enum TaskManagerCommand {
     RestoreConfigFile,
     Shutdown,
 }
+
+impl TaskManagerCommand {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::ListProcesses(_) => "list processes",
+            Self::Reload(..) => "reload",
+            Self::Starttask { .. } => "start task",
+            Self::Restarttask { .. } => "restart task",
+            Self::Stoptask { .. } => "stop task",
+            Self::SubscribeTotaskEvents { .. } => "subscribe to task events",
+            Self::UnsubscribeTotaskEvents { .. } => "unsubscribe from task events",
+            Self::StopAllProcesses => "stop all processes",
+            Self::RestoreConfigFile => "restore config file",
+            Self::Shutdown => "shutdown",
+        }
+    }
+}

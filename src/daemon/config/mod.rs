@@ -129,6 +129,7 @@ impl Config {
                             serde_yaml_error: SerializableError::new(err),
                         }
                     })?;
+                    logging::warning!("Config file {file_name} did not exist, created a template config at that path");
                     File::open(file_name)
                         .map(|file| (file, ConfigFileLoadOutcome::DefaultConfigCreated))
                 }

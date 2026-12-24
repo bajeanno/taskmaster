@@ -117,9 +117,11 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
 
         maybe_rl = Some(rl);
 
+        logging::info!("Starting taskmaster daemon");
         match try_daemonized!(unsafe { daemon::run(start_mode, taskmaster_gid) }) {
             DaemonizedOk::InsideDaemon(()) => return Daemonized::InsideDaemon(Ok(())),
-            DaemonizedOk::OutsideDaemon(_pid) => {
+            DaemonizedOk::OutsideDaemon(pid) => {
+                logging::info!("Daemon started (pid {pid})");
                 // waiting a bit for the daemon to start before starting client
                 sleep(Duration::from_millis(400));
             }
