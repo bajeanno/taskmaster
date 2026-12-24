@@ -88,7 +88,7 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
     if let Ok(signal) = Signal::from_c_int(signum) {
         match signal {
             Signal::SIGHUP => {
-                logging::info!("Received SIGHUP, reloading configuration");
+                logging::info!("Received {signal}, reloading configuration");
                 let _ = tasks_manager_handle.reload(LoadType::UseCurrent).await;
             }
 
@@ -99,7 +99,7 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
             }
 
             _ => {
-                logging::warning!(
+                logging::error!(
                     "Received signal {signum}, this signal is not meant to be handled by \
                     taskmaster, please open an issue with the signal name or a pull \
                     request with the solution to this issue"
@@ -107,7 +107,7 @@ async fn react_to_signal(signum: c_int, tasks_manager_handle: &Handle) -> bool {
             }
         }
     } else {
-        logging::warning!(
+        logging::error!(
             "Received signal {signum} and didn't recognized it, taskmaster will ignore it. \
             Please open an issue with the signal name or a pull \
             request with the solution to this issue"

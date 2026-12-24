@@ -184,7 +184,7 @@ impl Routine {
                 if let Some(pid) = child.id() {
                     logging::warning!(
                         "Process pid {pid} did not stop within {stop_time}s after {stop_signal}, \
-                         sending SIGKILL"
+                         sending SIGKILL to its process group"
                     );
                     unsafe { kill(-(pid as i32), Signal::SIGKILL as i32) };
                 }
