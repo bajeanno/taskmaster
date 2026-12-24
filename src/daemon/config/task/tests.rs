@@ -28,6 +28,7 @@ fn yaml_with_fields(command: &str, additional_fields: &str) -> String {
 
 pub struct TestTaskBuilder {
     pub command: Command,
+    pub user: String,
     pub name: String,
     pub umask: mode_t,
     pub exit_codes: Vec<u8>,
@@ -50,6 +51,7 @@ impl TestTaskBuilder {
     fn new(command_string: &str) -> Result<Self, CommandError> {
         Ok(Self {
             command: Command::from_str(command_string)?,
+            user: super::default::user(),
             name: "taskmaster_test_task".to_string(),
             umask: 0o022,
             exit_codes: vec![0],
@@ -77,6 +79,7 @@ impl TestTaskBuilder {
         let task = TaskConfig {
             name: self.name,
             cmd: self.command,
+            user: self.user,
             umask: self.umask,
             env: self.env,
             exit_codes: self.exit_codes,

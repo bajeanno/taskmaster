@@ -1,3 +1,5 @@
+use user::UserError;
+
 use crate::rpc::StartServerError;
 
 use crate::daemon::{claim_pid::ClaimError, config_state, signal_handling::SignalError};
@@ -27,4 +29,7 @@ pub enum Error {
 
     #[error("Failed to initiate signal handler")]
     Signal(#[from] SignalError),
+
+    #[error("Failed to de-escalate root privileges")]
+    Deescalation(#[from] UserError),
 }
