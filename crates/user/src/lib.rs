@@ -15,7 +15,7 @@ pub enum UserError {
     #[error("Failed to check if user `{username}` already exists")]
     UserCheck {
         #[source]
-        error: SerializableError,
+        io_error: SerializableError,
         username: String,
     },
     #[error("Failed to check if user `{username}` exists after creating it")]
@@ -35,20 +35,12 @@ pub enum UserError {
     #[error("Failed to de-escalate privileges while switching to user `{username}`")]
     SwitchUser {
         #[source]
-        error: SerializableError,
+        io_error: SerializableError,
         username: String,
         step: String,
     },
     #[error("Privilege de-escalation failed: process is still root after switching user")]
     StillRoot,
-    #[error("Failed to resolve the user the current process runs as (uid {uid})")]
-    CurrentUserCheck {
-        #[source]
-        error: SerializableError,
-        uid: Uid,
-    },
-    #[error("No passwd entry found for the current user (uid {uid})")]
-    CurrentUserNotFound { uid: Uid },
 }
 
 #[derive(Debug, thiserror::Error, serde::Deserialize, serde::Serialize, PartialEq, Eq, Clone)]
@@ -150,7 +142,7 @@ pub fn check_user_exists(username: &str) -> Result<Option<User>, UserError> {
     if result_code != 0 {
         return Err(io::Error::from_raw_os_error(result_code)).map_err(|err| {
             UserError::UserCheck {
-                error: SerializableError::new(err),
+                io_error: SerializableError::new(err),
                 username: username.to_owned(),
             }
         });
@@ -240,7 +232,7 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
 /// process-global credentials.
 pub unsafe fn switch(user: User) -> Result<(), UserError> {
     let generate_error = move |name: &str, err: std::io::Error| UserError::SwitchUser {
-        error: SerializableError::new(err),
+        io_error: SerializableError::new(err),
         username: user.name.to_owned(),
         step: name.to_string(),
     };
@@ -275,7 +267,7 @@ mod tests {
             },
             UserError::StillRoot,
             UserError::SwitchUser {
-                error: SerializableError::new(io::Error::other("setuid failed")),
+                io_error: SerializableError::new(io::Error::other("setuid failed")),
                 username: "taskmaster".to_string(),
                 step: "setuid".to_string(),
             },
