@@ -161,7 +161,7 @@ pub struct TaskConfig {
     /// Activates HTTP/POST notifications to an endpoint in the format of ntfy.sh
     ///
     /// Defaults to `None`
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     ntfy_url: Option<String>,
 }
 
