@@ -46,7 +46,10 @@ pub enum UserError {
 #[derive(Debug, thiserror::Error, serde::Deserialize, serde::Serialize, PartialEq, Eq, Clone)]
 pub enum UserCheckAfterCreateError {
     #[error("Failed to check is user existed")]
-    FailedToCheck(#[source] SerializableError),
+    FailedToCheck {
+        #[source]
+        io_error: SerializableError,
+    },
     #[error("User not found on system")]
     NotFound,
 }
@@ -54,7 +57,10 @@ pub enum UserCheckAfterCreateError {
 #[derive(Debug, thiserror::Error, serde::Serialize, serde::Deserialize, PartialEq, Eq, Clone)]
 pub enum CreatingUserError {
     #[error("Failed to spawn user creation command")]
-    CommandSpawn(#[source] SerializableError),
+    CommandSpawn {
+        #[source]
+        io_error: SerializableError,
+    },
     #[error("User creation command failed with exit code {exit_code}")]
     CommandFailure { exit_code: i32 },
 }
@@ -188,12 +194,16 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
     let user_create = create_user_command_for_os(username)
         .spawn()
         .map_err(|err| UserError::UserCreate {
-            error: CreatingUserError::CommandSpawn(SerializableError::new(err)),
+            error: CreatingUserError::CommandSpawn {
+                io_error: SerializableError::new(err),
+            },
             username: username.to_owned(),
         })?
         .wait()
         .map_err(|err| UserError::UserCreate {
-            error: CreatingUserError::CommandSpawn(SerializableError::new(err)),
+            error: CreatingUserError::CommandSpawn {
+                io_error: SerializableError::new(err),
+            },
             username: username.to_owned(),
         })?;
     if !user_create.success() {
@@ -208,7 +218,9 @@ pub fn create_user(username: &str) -> Result<User, UserError> {
     }
     check_user_exists(username)
         .map_err(|err| UserError::UserCheckAfterCreate {
-            error: UserCheckAfterCreateError::FailedToCheck(SerializableError::new(err)),
+            error: UserCheckAfterCreateError::FailedToCheck {
+                io_error: SerializableError::new(err),
+            },
             username: username.to_string(),
         })?
         .ok_or(UserError::UserCheckAfterCreate {
