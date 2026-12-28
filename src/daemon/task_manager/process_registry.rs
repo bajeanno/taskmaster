@@ -123,7 +123,7 @@ impl ProcessRegistry {
         )
     }
 
-    pub async fn get(&self, key: &str) -> Option<Arc<TaskConfig>> {
+    pub async fn get_task_config_for_process(&self, key: &str) -> Option<Arc<TaskConfig>> {
         Some(Arc::clone(
             &self.0.lock().await.get(key)?.first()?.task_config(),
         ))

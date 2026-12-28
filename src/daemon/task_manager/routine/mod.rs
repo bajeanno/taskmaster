@@ -145,7 +145,7 @@ impl Routine {
                 })
                 .as_str();
             if let Some(url) = processes
-                .get(key)
+                .get_task_config_for_process(key)
                 .await
                 .and_then(|process| process.ntfy_url().to_owned())
             {
