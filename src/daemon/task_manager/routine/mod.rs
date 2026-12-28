@@ -123,9 +123,48 @@ impl Routine {
         }
     }
 
+    async fn listen_for_status(
+        mut status_receiver: StatusReceiver,
+        processes: Arc<ProcessRegistry>,
+    ) {
+        const BUFFER_SIZE: usize = 20;
+
+        while let Some(nominative_status) = status_receiver.recv().await {
+            logging::info!("A process changed status {nominative_status}");
+            processes
+                .store_status_and_join_task_if_terminated(nominative_status.clone())
+                .await;
+
+            let mut map: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
+            map.insert(
+                nominative_status.process_id.task_name.to_owned(),
+                vec![nominative_status],
+            );
+
+            for _ in 0..BUFFER_SIZE - 1 {
+                tokio::select! {
+                    _ = tokio::time::sleep(Duration::from_millis(400)) => {
+                        break;
+                    }
+
+                    Some(status) = status_receiver.recv() => {
+                        logging::info!("A process changed status {}", status);
+                        processes
+                            .store_status_and_join_task_if_terminated(status.clone())
+                            .await;
+                        map.entry(status.process_id.task_name.to_owned())
+                            .and_modify(|value| value.push(status.clone()))
+                            .or_insert_with(|| vec!(status));
+                    }
+                };
+            }
+            Self::post_status(Arc::clone(&processes), &map).await;
+        }
+    }
+
     async fn post_status(
         processes: Arc<ProcessRegistry>,
-        map: HashMap<String, Vec<NominativeStatus>>,
+        map: &HashMap<String, Vec<NominativeStatus>>,
     ) {
         for (key, vec) in map.iter() {
             let mut message: String;
@@ -162,45 +201,6 @@ impl Routine {
                             logging::LogLevel::Error,
                         )
                     });
-            }
-        }
-    }
-
-    async fn listen_for_status(
-        mut status_receiver: StatusReceiver,
-        processes: Arc<ProcessRegistry>,
-    ) {
-        const BUFFER_SIZE: usize = 20;
-
-        while let Some(nominative_status) = status_receiver.recv().await {
-            logging::info!("A process changed status {nominative_status}");
-            processes
-                .store_status_and_join_task_if_terminated(nominative_status.clone())
-                .await;
-
-            let mut map: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
-            map.insert(
-                nominative_status.process_id.task_name.to_owned(),
-                vec![nominative_status],
-            );
-
-            for _ in 0..BUFFER_SIZE {
-                tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_millis(400)) => {
-                        Self::post_status(Arc::clone(&processes), map).await;
-                        break;
-                    }
-
-                    Some(status) = status_receiver.recv() => {
-                        logging::info!("A process changed status {}", status);
-                        processes
-                            .store_status_and_join_task_if_terminated(status.clone())
-                            .await;
-                        map.entry(status.process_id.task_name.to_owned())
-                            .and_modify(|value| value.push(status.clone()))
-                            .or_insert_with(|| vec!(status));
-                    }
-                };
             }
         }
     }
