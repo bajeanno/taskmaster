@@ -63,10 +63,7 @@ fn cannot_start_after_crash() {
         "process exited before being killed"
     );
 
-    let status = Command::new(TASKMASTER_BIN)
-        .arg("-y")
-        .status()
-        .expect("failed to run taskmaster client");
+    let status = wait_for(&mut start_taskmaster(&["-y"]));
     assert_eq!(
         status.code(),
         Some(1),
