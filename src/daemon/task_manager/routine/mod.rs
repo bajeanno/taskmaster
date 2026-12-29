@@ -16,7 +16,7 @@ use std::{collections::hash_map, sync::Arc};
 use tokio::{
     sync::{
         Mutex,
-        mpsc::{self, UnboundedSender},
+        mpsc::{self, UnboundedSender, unbounded_channel},
         oneshot,
     },
     task::JoinHandle,
@@ -143,14 +143,14 @@ impl Routine {
                 });
 
             if let Err(err) = reqwest::Client::new()
-                .post(url)
+                .post(&url)
                 .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
                 .body(message)
                 .send()
                 .await
             {
                 logging::log_with_msg(
-                    "POST request for notification failed",
+                    format!("POST request for notification failed for url {url}"),
                     &err,
                     logging::LogLevel::Error,
                 )
@@ -162,40 +162,51 @@ impl Routine {
         mut status_receiver: StatusReceiver,
         processes: Arc<ProcessRegistry>,
     ) {
-        let mut senders_were_dropped = false;
+        let (mut tx, rx) = unbounded_channel();
+        tokio::spawn(Self::log_statuses(rx, Arc::clone(&processes)));
+        while let Some(status) = status_receiver.recv().await {
+            if tx.send(status.clone()).is_err() {
+                let (new_tx, new_rx) = unbounded_channel();
+                tokio::spawn(Self::log_statuses(new_rx, Arc::clone(&processes)));
+                tx = new_tx;
+                tx.send(status.clone())
+                    .expect("receiver was dropped and shouldn't have");
+            }
 
-        while !senders_were_dropped {
-            let mut ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
+            // Do stuff with status here
 
-            const MAX_UPDATE_BATCH_SIZE: u8 = 20;
-            for _ in 0..MAX_UPDATE_BATCH_SIZE {
-                tokio::select! {
-                    biased;
+            logging::info!("A process changed status {status}");
+            processes
+                .store_status_and_join_task_if_terminated(status)
+                .await;
+        }
+    }
 
-                    _ = tokio::time::sleep(Duration::from_millis(400)) => { break }
+    async fn log_statuses(mut status_receiver: StatusReceiver, processes: Arc<ProcessRegistry>) {
+        let mut ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
 
-                    maybe_status = status_receiver.recv() => {
-                        let Some(status) = maybe_status else {
-                            senders_were_dropped = true;
-                            break;
-                        };
+        const MAX_UPDATE_BATCH_SIZE: u8 = 20;
+        for _ in 0..MAX_UPDATE_BATCH_SIZE {
+            tokio::select! {
+                biased;
 
-                        logging::info!("A process changed status {status}");
+                _ = tokio::time::sleep(Duration::from_millis(400)) => { break }
 
-                        processes
-                            .store_status_and_join_task_if_terminated(status.clone())
-                            .await;
+                maybe_status = status_receiver.recv() => {
+                    let Some(status) = maybe_status else {
+                        break;
+                    };
 
-                        match ntfy_updates_buffer.entry(status.process_id.task_name.clone()) {
-                            hash_map::Entry::Occupied(mut entry) => entry.get_mut().push(status),
-                            hash_map::Entry::Vacant(entry) => {entry.insert(vec![status]);},
-                        }
+                    match ntfy_updates_buffer.entry(status.process_id.task_name.clone()) {
+                        hash_map::Entry::Occupied(mut entry) => entry.get_mut().push(status),
+                        hash_map::Entry::Vacant(entry) => {entry.insert(vec![status]);},
                     }
                 }
             }
-
-            Self::post_ntfy_updates(&processes, ntfy_updates_buffer).await;
         }
+        drop(status_receiver);
+
+        Self::post_ntfy_updates(&processes, ntfy_updates_buffer).await;
     }
 
     /// logs are already written to log files, we only need to write them to the client if he asks for it
