@@ -11,8 +11,8 @@ use crate::daemon::{
     config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
-use std::{collections::hash_map, sync::Arc};
 use std::{collections::HashMap, time::Duration};
+use std::{collections::hash_map, sync::Arc};
 use tokio::{
     sync::{
         Mutex,
