@@ -11,7 +11,7 @@ use crate::daemon::{
     config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
-use std::sync::Arc;
+use std::{collections::hash_map, sync::Arc};
 use std::{collections::HashMap, time::Duration};
 use tokio::{
     sync::{
@@ -123,45 +123,37 @@ impl Routine {
         }
     }
 
-    async fn post_status(
-        processes: Arc<ProcessRegistry>,
-        map: HashMap<String, Vec<NominativeStatus>>,
+    async fn post_ntfy_updates(
+        processes: &ProcessRegistry,
+        ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>>,
     ) {
-        for (key, vec) in map.iter() {
-            let mut message: String;
-            let Some(first) = vec.first() else {
-                return;
+        for (task_name, statuses) in ntfy_updates_buffer.into_iter() {
+            let Some(url) = processes
+                .get_task_config_for_process(&task_name)
+                .await
+                .and_then(|task_config| task_config.ntfy_url().clone())
+            else {
+                continue;
             };
 
-            if vec.iter().all(|nstatus| nstatus.status == first.status) {
-                message = format!("{key}'s status changed to {}\n", first.status);
-            } else {
-                message = format!("{key}'s got some new status\n");
-            }
-            message += vec
-                .iter()
-                .fold(String::new(), |acc, nstatus| {
-                    acc + nstatus.to_string().as_str() + "\n"
-                })
-                .as_str();
-            if let Some(url) = processes
-                .get_task_config_for_process(key)
+            let message = statuses
+                .into_iter()
+                .fold(format!("{task_name} new statuses:\n"), |acc, status| {
+                    acc + status.to_string().as_str() + "\n"
+                });
+
+            if let Err(err) = reqwest::Client::new()
+                .post(url)
+                .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                .body(message)
+                .send()
                 .await
-                .and_then(|process| process.ntfy_url().to_owned())
             {
-                let _ = reqwest::Client::new()
-                    .post(url)
-                    .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
-                    .body(message)
-                    .send()
-                    .await
-                    .inspect_err(|err| {
-                        logging::log_with_msg(
-                            "POST request for notification failed",
-                            err,
-                            logging::LogLevel::Error,
-                        )
-                    });
+                logging::log_with_msg(
+                    "POST request for notification failed",
+                    &err,
+                    logging::LogLevel::Error,
+                )
             }
         }
     }
@@ -170,38 +162,39 @@ impl Routine {
         mut status_receiver: StatusReceiver,
         processes: Arc<ProcessRegistry>,
     ) {
-        const BUFFER_SIZE: usize = 20;
+        let mut senders_were_dropped = false;
 
-        while let Some(nominative_status) = status_receiver.recv().await {
-            logging::info!("A process changed status {nominative_status}");
-            processes
-                .store_status_and_join_task_if_terminated(nominative_status.clone())
-                .await;
+        while !senders_were_dropped {
+            let mut ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
 
-            let mut map: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
-            map.insert(
-                nominative_status.process_id.task_name.to_owned(),
-                vec![nominative_status],
-            );
-
-            for _ in 0..BUFFER_SIZE {
+            const MAX_UPDATE_BATCH_SIZE: u8 = 20;
+            for _ in 0..MAX_UPDATE_BATCH_SIZE {
                 tokio::select! {
-                    _ = tokio::time::sleep(Duration::from_millis(400)) => {
-                        Self::post_status(Arc::clone(&processes), map).await;
-                        break;
-                    }
+                    biased;
 
-                    Some(status) = status_receiver.recv() => {
-                        logging::info!("A process changed status {}", status);
+                    _ = tokio::time::sleep(Duration::from_millis(400)) => { break }
+
+                    maybe_status = status_receiver.recv() => {
+                        let Some(status) = maybe_status else {
+                            senders_were_dropped = true;
+                            break;
+                        };
+
+                        logging::info!("A process changed status {status}");
+
                         processes
                             .store_status_and_join_task_if_terminated(status.clone())
                             .await;
-                        map.entry(status.process_id.task_name.to_owned())
-                            .and_modify(|value| value.push(status.clone()))
-                            .or_insert_with(|| vec!(status));
+
+                        match ntfy_updates_buffer.entry(status.process_id.task_name.clone()) {
+                            hash_map::Entry::Occupied(mut entry) => entry.get_mut().push(status),
+                            hash_map::Entry::Vacant(entry) => {entry.insert(vec![status]);},
+                        }
                     }
-                };
+                }
             }
+
+            Self::post_ntfy_updates(&processes, ntfy_updates_buffer).await;
         }
     }
 
