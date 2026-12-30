@@ -5,7 +5,7 @@ pub use error::Error;
 mod config_state;
 pub use config_state::LoadType;
 mod task_manager;
-use libc::sys::types::Gid;
+use libc::sys::types::{Gid, Uid};
 use logging::LogLevel;
 pub use task_manager::{Handle as TasksManagerHandle, ServerCommandError, TasksManagerStatus};
 
@@ -60,8 +60,13 @@ pub fn is_daemon_started() -> Result<bool, Error> {
 /// # Safety
 ///
 /// Only call when it is safe to call fork()
-pub unsafe fn run(start_mode: StartMode, taskmaster_gid: Gid) -> Daemonized<(), Error, Pid, Error> {
+pub unsafe fn run(
+    start_mode: StartMode,
+    taskmaster_uid: Option<Uid>,
+    taskmaster_gid: Gid,
+) -> Daemonized<(), Error, Pid, Error> {
     let config_state = try_daemonized_outside!(ConfigState::from_default_config_file());
+
     if !cfg!(debug_assertions) {
         match try_daemonized!(unsafe { daemonize() }) {
             DaemonizedOk::InsideDaemon(()) => {}
@@ -78,7 +83,7 @@ pub unsafe fn run(start_mode: StartMode, taskmaster_gid: Gid) -> Daemonized<(), 
 
     let result = tokio::runtime::Runtime::new()
         .expect("Failed to init tokio runtime")
-        .block_on(run_daemon(config_state, taskmaster_gid));
+        .block_on(run_daemon(config_state, taskmaster_uid, taskmaster_gid));
 
     pid_file_claim.release_claim();
 
@@ -102,11 +107,15 @@ struct FutureToJoin {
     name: &'static str,
 }
 
-async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<(), Error> {
+async fn run_daemon(
+    config_state: ConfigState,
+    taskmaster_uid: Option<Uid>,
+    taskmaster_gid: Gid,
+) -> Result<(), Error> {
     let mut futures: Vec<FutureToJoin> = Vec::new();
     futures.reserve_exact(3);
 
-    let listener = unsafe { bind_listener(taskmaster_gid).await }?;
+    let listener = unsafe { bind_listener(taskmaster_uid, taskmaster_gid).await }?;
 
     let (tasks_manager, routine_stopped_receiver) =
         start_tasks_manager(&mut futures, config_state).await;
@@ -150,7 +159,10 @@ async fn run_daemon(config_state: ConfigState, taskmaster_gid: Gid) -> Result<()
 /// Only call when it is safe to change the process-global umask — i.e. not while a
 /// concurrent task could create a file, which would then be created with unchecked
 /// permissions.
-async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Error> {
+async unsafe fn bind_listener(
+    socket_user_id: Option<Uid>,
+    socket_group_id: Gid,
+) -> Result<UnixListener, Error> {
     let listener = {
         let original_mask = unsafe { umask(0o117) };
         let bind_result = UnixListener::bind(RPC_UNIX_SOCKET_PATH).map_err(Error::SocketBind);
@@ -159,7 +171,7 @@ async unsafe fn bind_listener(socket_group_id: Gid) -> Result<UnixListener, Erro
         bind_result?
     };
 
-    chown(RPC_UNIX_SOCKET_PATH, None, Some(socket_group_id)).map_err(|err| {
+    chown(RPC_UNIX_SOCKET_PATH, socket_user_id, Some(socket_group_id)).map_err(|err| {
         if let Err(e) = std::fs::remove_file(RPC_UNIX_SOCKET_PATH) {
             logging::log_with_msg("Failed to remove socket file", &e, LogLevel::Warning);
         }

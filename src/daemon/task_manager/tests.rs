@@ -36,6 +36,7 @@ fn create_restore_yaml_content() -> String {
     taskmaster_test_task:
         umask: '0o22'
         cmd: sleep "30"
+        user: taskmaster
         num-procs: 2
         working-dir: /tmp
         auto-start: true

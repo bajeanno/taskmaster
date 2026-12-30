@@ -8,15 +8,29 @@ pub use error::{CreatingDefaultConfigFileError, ParseError};
 use serde::de::Error;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::File;
+use std::fs::{File, Permissions};
 use std::ops::Deref;
+use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
+use user::UserError;
+#[cfg(not(debug_assertions))]
+use user::check_user_exists;
+
+use crate::daemon::config::error::PermissionError;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConfigFileLoadOutcome {
     Loaded,
     DefaultConfigCreated,
     TemplateConfig,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("Failed to parse config file")]
+    Parsing(#[from] serde_yaml::Error),
+    #[error("Failed to check user exists")]
+    UserCheck(#[from] UserError),
 }
 
 #[derive(Debug, Clone)]
@@ -34,20 +48,25 @@ struct TmpConfig {
 }
 
 impl TmpConfig {
-    fn tasks(self) -> Result<HashMap<String, TaskConfig>, serde_yaml::Error> {
+    fn tasks(self) -> Result<HashMap<String, TaskConfig>, ConfigError> {
         self.tasks
             .into_iter()
             .map(|(name, mut task)| {
                 if name.contains(|c: char| c.is_ascii_digit()) {
-                    return Err(serde_yaml::Error::custom(format!(
+                    Err(serde_yaml::Error::custom(format!(
                         "task name '{name}' contains illegal characters (numerical value)",
-                    )));
+                    )))?;
                 }
                 if name.starts_with("-") {
-                    return Err(serde_yaml::Error::custom(format!(
+                    Err(serde_yaml::Error::custom(format!(
                         "task name '{name}' may not start with '-'"
-                    )));
+                    )))?;
                 }
+                #[cfg(not(debug_assertions))]
+                // de-escalation parameter `user` will be ignored on non-release builds
+                check_user_exists(&task.user)?.ok_or(UserError::UserNotFound {
+                    username: task.user.to_owned(),
+                })?;
 
                 *task.name_mut() = name.clone();
                 Ok((name, task))
@@ -97,7 +116,7 @@ impl Config {
         Ok(())
     }
 
-    pub fn from_reader(file: impl std::io::Read) -> Result<Config, serde_yaml::Error> {
+    pub fn from_reader(file: impl std::io::Read) -> Result<Config, ConfigError> {
         let tmp_config: TmpConfig = serde_yaml::from_reader(file)?;
         let config = Self {
             tasks: tmp_config
@@ -138,6 +157,13 @@ impl Config {
             file: file_name.to_string(),
             io_error: SerializableError::new(err),
         })?;
+
+        file.set_permissions(Permissions::from_mode(0o660))
+            .map_err(|err| PermissionError {
+                error: err.to_string(),
+                kind: err.kind().to_string(),
+                file: file_name.to_owned(),
+            })?;
 
         Self::from_reader(file)
             .map(|config| {

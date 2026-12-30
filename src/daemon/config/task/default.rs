@@ -20,3 +20,7 @@ pub fn exit_codes() -> Vec<u8> {
 pub fn umask() -> mode_t {
     0o022
 }
+
+pub fn user() -> String {
+    "taskmaster".into()
+}

@@ -6,27 +6,28 @@ mod start_mode;
 use std::{process::ExitCode, thread::sleep, time::Duration};
 
 use daemonize::{Daemonized, DaemonizedOk, try_daemonized, try_daemonized_outside};
-use group::{Group, create_group};
-use libc::sys::types::Gid;
+use libc::sys::types::Uid;
+
+use {
+    group::{Group, create_group},
+    libc::sys::types::Gid,
+};
+
 use logging::LogLevel;
 use rustyline::error::ReadlineError;
 
 use crate::daemon::{ClaimError, is_daemon_started};
 pub use crate::start_mode::StartMode;
 
-#[cfg(not(debug_assertions))]
 const ETC_DIR: &str = "/etc/taskmaster.d";
-#[cfg(not(debug_assertions))]
 const VAR_DIR: &str = "/var/run/taskmaster.d";
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
     #[error("Failed to parse args")]
     FailedToParseArgs(#[from] start_mode::Error),
-    #[cfg(not(debug_assertions))]
     #[error("Taskmaster daemon needs to be started as root (uid 0)")]
     NotRoot,
-    #[cfg(not(debug_assertions))]
     #[error("Taskmaster failed to create setup directory: {dir_name}")]
     CreateDirs {
         #[source]
@@ -35,6 +36,8 @@ enum Error {
     },
     #[error("Taskmaster failed to set up system group")]
     GroupError(#[from] group::GroupError),
+    #[error("Taskmaster failed to set up system user")]
+    UserError(#[from] user::UserError),
 
     // Daemon errors
     #[error("Failed to check if daemon is started")]
@@ -100,24 +103,19 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
             return Daemonized::OutsideDaemon(Ok(()));
         }
 
-        #[cfg(not(debug_assertions))] // not checking root in tests (would require sudo and hide unwanted permission errors)
-        try_daemonized_outside!(check_root());
-
-        // not creating directories in debug mode as root isn't required
-        #[cfg(not(debug_assertions))]
-        try_daemonized_outside!(create_directories());
-
-        let taskmaster_gid = {
-            if cfg!(debug_assertions) {
-                unsafe { libc::unistd::getgid() }
-            } else {
-                try_daemonized_outside!(get_taskmaster_group_id())
-            }
+        let (taskmaster_uid, taskmaster_gid) = if cfg!(debug_assertions) {
+            (Option::<Uid>::None, unsafe { libc::unistd::getgid() })
+        } else {
+            try_daemonized_outside!(check_root());
+            try_daemonized_outside!(create_directories());
+            let uid = try_daemonized_outside!(get_taskmaster_user_id());
+            let gid = try_daemonized_outside!(get_taskmaster_group_id());
+            (Some(uid), gid)
         };
 
         maybe_rl = Some(rl);
 
-        match try_daemonized!(unsafe { daemon::run(start_mode, taskmaster_gid) }) {
+        match try_daemonized!(unsafe { daemon::run(start_mode, taskmaster_uid, taskmaster_gid) }) {
             DaemonizedOk::InsideDaemon(()) => return Daemonized::InsideDaemon(Ok(())),
             DaemonizedOk::OutsideDaemon(_pid) => {
                 // waiting a bit for the daemon to start before starting client
@@ -133,7 +131,6 @@ fn run(mut args: Vec<String>) -> Daemonized<(), Error, (), Error> {
     Daemonized::OutsideDaemon(client::run(maybe_rl, args))
 }
 
-#[cfg(not(debug_assertions))] // release profile only checks for root user
 fn check_root() -> Result<(), Error> {
     if unsafe { libc::unistd::getuid() } != 0 {
         Err(Error::NotRoot)?;
@@ -141,7 +138,6 @@ fn check_root() -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(not(debug_assertions))] // release profile only creates system directories
 fn create_directories() -> Result<(), Error> {
     for dir in [VAR_DIR, ETC_DIR] {
         std::fs::create_dir_all(dir).map_err(|err| Error::CreateDirs {
@@ -150,6 +146,14 @@ fn create_directories() -> Result<(), Error> {
         })?;
     }
     Ok(())
+}
+
+fn get_taskmaster_user_id() -> Result<Uid, Error> {
+    let user_name = "taskmaster";
+    Ok(match user::check_user_exists(user_name)? {
+        Some(user) => user.uid,
+        None => user::create_user(user_name)?.uid,
+    })
 }
 
 fn get_taskmaster_group_id() -> Result<Gid, Error> {

@@ -23,6 +23,33 @@ pub struct GroupRaw {
     pub gr_mem: *mut *mut c_char,
 }
 
+#[cfg(not(target_os = "macos"))]
+#[repr(C)]
+pub struct PasswdRaw {
+    pub pw_name: *mut c_char,
+    pub pw_passwd: *mut c_char,
+    pub pw_uid: Uid,
+    pub pw_gid: Gid,
+    pub pw_gecos: *mut c_char,
+    pub pw_dir: *mut c_char,
+    pub pw_shell: *mut c_char,
+}
+
+#[cfg(target_os = "macos")]
+#[repr(C)]
+pub struct PasswdRaw {
+    pub pw_name: *mut c_char,
+    pub pw_passwd: *mut c_char,
+    pub pw_uid: Uid,
+    pub pw_gid: Gid,
+    pub pw_change: std::os::raw::c_long,
+    pub pw_class: *mut c_char,
+    pub pw_gecos: *mut c_char,
+    pub pw_dir: *mut c_char,
+    pub pw_shell: *mut c_char,
+    pub pw_expire: std::os::raw::c_long,
+}
+
 #[link(name = "c")]
 unsafe extern "C" {
     pub fn fork() -> crate::sys::types::Pid;
@@ -37,9 +64,19 @@ unsafe extern "C" {
 
     pub fn getuid() -> Uid;
 
+    pub fn geteuid() -> Uid;
+
     pub fn getgid() -> Gid;
 
+    pub fn setuid(uid: Uid) -> c_int;
+
     pub fn setgid(gid: Gid) -> c_int;
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn setgroups(ngroups: size_t, grouplist: *const Gid) -> c_int;
+
+    #[cfg(target_os = "macos")]
+    pub fn setgroups(ngroups: c_int, grouplist: *const Gid) -> c_int;
 
     pub fn getgroups(gidsetsize: c_int, grouplist: *mut Gid) -> c_int;
 
@@ -49,5 +86,13 @@ unsafe extern "C" {
         buffer: *mut c_char,
         buffer_len: usize,
         result: *mut *mut GroupRaw,
+    ) -> c_int;
+
+    pub fn getpwnam_r(
+        name: *const c_char,
+        passwd: *mut PasswdRaw,
+        buffer: *mut c_char,
+        buffer_len: usize,
+        result: *mut *mut PasswdRaw,
     ) -> c_int;
 }

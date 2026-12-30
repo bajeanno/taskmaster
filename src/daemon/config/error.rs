@@ -17,6 +17,16 @@ pub enum ParseError {
     },
     #[error("Error creating default config file")]
     CreatingDefaultConfigFileError(#[from] CreatingDefaultConfigFileError),
+    #[error("Failed to set permissions for config file")]
+    PermissionError(#[from] PermissionError),
+}
+
+#[derive(Debug, thiserror::Error, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[error("{error}: {kind} (file: {file})")]
+pub struct PermissionError {
+    pub error: String,
+    pub kind: String,
+    pub file: String,
 }
 
 #[derive(thiserror::Error, Clone, Debug, serde::Serialize, serde::Deserialize)]
