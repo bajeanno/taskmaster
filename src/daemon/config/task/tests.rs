@@ -44,6 +44,7 @@ pub struct TestTaskBuilder {
     pub stdout: Arc<OutputFile>,
     pub stderr: Arc<OutputFile>,
     pub env: HashMap<String, String>,
+    pub ntfy_url: Option<String>,
 }
 
 impl TestTaskBuilder {
@@ -66,6 +67,7 @@ impl TestTaskBuilder {
             stdout: Arc::new(OutputFile::None),
             stderr: Arc::new(OutputFile::None),
             env: HashMap::new(),
+            ntfy_url: None,
         })
     }
 
@@ -92,6 +94,7 @@ impl TestTaskBuilder {
             clear_env: self.clear_env,
             stdout: self.stdout,
             stderr: self.stderr,
+            ntfy_url: self.ntfy_url,
         };
 
         Ok(task)

@@ -1,5 +1,6 @@
 mod handle_command;
 use handle_command::ShouldStopEventLoop;
+use reqwest::header;
 
 use super::{
     ServerCommandError, TaskManagerCommand, handle::Handle, process_registry::ProcessRegistry,
@@ -10,12 +11,12 @@ use crate::daemon::{
     config_state::{ActiveConfig, ConfigState, ErrorParsingConfigFile},
     process_handler::{LogReceiver, LogSender, NominativeStatus, StatusReceiver},
 };
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::{collections::HashMap, time::Duration};
+use std::{collections::hash_map, sync::Arc};
 use tokio::{
     sync::{
         Mutex,
-        mpsc::{self, UnboundedSender},
+        mpsc::{self, UnboundedSender, unbounded_channel},
         oneshot,
     },
     task::JoinHandle,
@@ -122,16 +123,90 @@ impl Routine {
         }
     }
 
+    async fn post_ntfy_updates(
+        processes: &ProcessRegistry,
+        ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>>,
+    ) {
+        for (task_name, statuses) in ntfy_updates_buffer.into_iter() {
+            let Some(url) = processes
+                .get_task_config_for_process(&task_name)
+                .await
+                .and_then(|task_config| task_config.ntfy_url().clone())
+            else {
+                continue;
+            };
+
+            let message = statuses
+                .into_iter()
+                .fold(format!("{task_name} new statuses:\n"), |acc, status| {
+                    acc + status.to_string().as_str() + "\n"
+                });
+
+            if let Err(err) = reqwest::Client::new()
+                .post(&url)
+                .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
+                .body(message)
+                .send()
+                .await
+            {
+                logging::log_with_msg(
+                    format!("POST request for notification failed for url {url}"),
+                    &err,
+                    logging::LogLevel::Error,
+                )
+            }
+        }
+    }
+
     async fn listen_for_status(
         mut status_receiver: StatusReceiver,
         processes: Arc<ProcessRegistry>,
     ) {
-        while let Some(nominative_status) = status_receiver.recv().await {
-            logging::info!("{nominative_status}");
+        let (mut tx, rx) = unbounded_channel();
+        tokio::spawn(Self::log_statuses(rx, Arc::clone(&processes)));
+        while let Some(status) = status_receiver.recv().await {
+            if tx.send(status.clone()).is_err() {
+                let (new_tx, new_rx) = unbounded_channel();
+                tokio::spawn(Self::log_statuses(new_rx, Arc::clone(&processes)));
+                tx = new_tx;
+                tx.send(status.clone())
+                    .expect("receiver was dropped and shouldn't have");
+            }
+
+            // Do stuff with status here
+
+            logging::info!("A process changed status {status}");
             processes
-                .store_status_and_join_task_if_terminated(nominative_status)
+                .store_status_and_join_task_if_terminated(status)
                 .await;
         }
+    }
+
+    async fn log_statuses(mut status_receiver: StatusReceiver, processes: Arc<ProcessRegistry>) {
+        let mut ntfy_updates_buffer: HashMap<String, Vec<NominativeStatus>> = HashMap::new();
+
+        const MAX_UPDATE_BATCH_SIZE: u8 = 20;
+        for _ in 0..MAX_UPDATE_BATCH_SIZE {
+            tokio::select! {
+                biased;
+
+                _ = tokio::time::sleep(Duration::from_millis(400)) => { break }
+
+                maybe_status = status_receiver.recv() => {
+                    let Some(status) = maybe_status else {
+                        break;
+                    };
+
+                    match ntfy_updates_buffer.entry(status.process_id.task_name.clone()) {
+                        hash_map::Entry::Occupied(mut entry) => entry.get_mut().push(status),
+                        hash_map::Entry::Vacant(entry) => {entry.insert(vec![status]);},
+                    }
+                }
+            }
+        }
+        drop(status_receiver);
+
+        Self::post_ntfy_updates(&processes, ntfy_updates_buffer).await;
     }
 
     /// logs are already written to log files, we only need to write them to the client if he asks for it

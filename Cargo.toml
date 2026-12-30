@@ -44,6 +44,7 @@ serde_with = "3.16.1"
 ron = "0.12.2"
 file-lock = { version = "0.1.0", path = "crates/file-lock" }
 group = { version = "0.1.0", path = "crates/group" }
+reqwest = "0.13.5"
 
 [build-dependencies]
 cc = "1.5.1"

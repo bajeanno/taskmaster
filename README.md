@@ -80,6 +80,7 @@ tasks:
     env:
       APP_ENV: production
     umask: "0o022"
+    ntfy-url: https://ntfy.sh/mytopic
 ```
 
 `cmd` is required. Other fields are optional and default as follows:
@@ -100,8 +101,11 @@ tasks:
 | `stdout`, `stderr`     | discarded   | Output destinations. An empty string also discards the corresponding output.                                             |
 | `clear-env`            | `false`     | Clear inherited environment variables before applying `env`.                                                             |
 | `env`                  | `{}`        | Environment variables passed to the process.                                                                             |
+| `ntfy-url`             | disabled    | URL to POST status-change notifications to, e.g. an ntfy.sh topic URL such as `https://ntfy.sh/mytopic`.                  |
 
 Unknown fields are rejected. Output files are opened while loading the configuration.
+
+When `ntfy-url` is set, the daemon sends an HTTP POST with a plain-text body to that URL whenever a process of the task changes status, listing the task's process status changes. Status changes are batched: a message is sent after 400 ms without a new status change, or immediately when 20 status changes have accumulated, whichever comes first. Changing this field does not restart the task's processes.
 
 Retry semantics: `start-retries` bounds processes that exited during `start-time` (one initial attempt plus `start-retries` retries) and spawn failures other than `WouldBlock`/`ENOENT`. A `WouldBlock` failure (`EAGAIN`, e.g. the process table being full) is transient, so it is retried indefinitely with a 500 ms delay between attempts. A missing executable (`ENOENT`) is reported as impossible to start and stops immediately.
 
